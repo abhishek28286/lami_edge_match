@@ -13,8 +13,57 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const String baseUrl = 'https://lami-edge-match.onrender.com';
+const String appVersionLabel = '1.0.10+10';
+const String privacyPolicyUrl = 'https://abhishek28286.github.io/woodmat-privacy/';
 const String supabaseBucketBase =
     'https://ehyjgdqwkfzqcktxwudn.supabase.co/storage/v1/object/public/flazzor-assets';
+
+class AdConfig {
+  // Replace with your LIVE AdMob Unit IDs before Production rollout
+  static const String bannerAdUnitId = 'ca-app-pub-3940256099942544/6300978111';
+  static const String interstitialAdUnitId =
+      'ca-app-pub-3940256099942544/1033173712';
+}
+
+const Map<String, List<String>> indiaStatesAndCities = {
+  'Rajasthan': [
+    'Udaipur',
+    'Jaipur',
+    'Jodhpur',
+    'Kota',
+    'Ajmer',
+    'Bikaner',
+    'Bhilwara',
+    'Alwar',
+    'Chittorgarh',
+    'Other',
+  ],
+  'Gujarat': [
+    'Ahmedabad',
+    'Surat',
+    'Vadodara',
+    'Rajkot',
+    'Gandhinagar',
+    'Other',
+  ],
+  'Maharashtra': [
+    'Mumbai',
+    'Pune',
+    'Nagpur',
+    'Nashik',
+    'Thane',
+    'Other',
+  ],
+  'Delhi': ['New Delhi', 'North Delhi', 'South Delhi', 'Other'],
+  'Madhya Pradesh': ['Indore', 'Bhopal', 'Gwalior', 'Jabalpur', 'Other'],
+  'Uttar Pradesh': ['Noida', 'Ghaziabad', 'Lucknow', 'Agra', 'Kanpur', 'Other'],
+  'Karnataka': ['Bengaluru', 'Mysuru', 'Hubballi', 'Other'],
+  'Tamil Nadu': ['Chennai', 'Coimbatore', 'Madurai', 'Other'],
+  'Telangana': ['Hyderabad', 'Warangal', 'Other'],
+  'West Bengal': ['Kolkata', 'Howrah', 'Siliguri', 'Other'],
+  'Punjab': ['Ludhiana', 'Chandigarh', 'Amritsar', 'Other'],
+  'Haryana': ['Gurugram', 'Faridabad', 'Panipat', 'Other'],
+};
 
 String buildEncodedAssetUrl({
   required String folder, // 'laminate' ya 'edge'
@@ -75,6 +124,37 @@ class UserProfile {
     state = 'Rajasthan';
     isRegistered = false;
   }
+
+  static Future<void> syncLeadToBackend({required String eventType}) async {
+    if (kIsWeb || phone.isEmpty) return;
+    final payload = jsonEncode({
+      'event': eventType,
+      'phone': '+91$phone',
+      'role': role,
+      'city': city,
+      'state': state,
+      'app_version': appVersionLabel,
+      'platform': 'android',
+      'timestamp': DateTime.now().toIso8601String(),
+    });
+
+    for (final path in ['/api/leads', '/register_user']) {
+      try {
+        final res = await http
+            .post(
+              Uri.parse('$baseUrl$path'),
+              headers: {'Content-Type': 'application/json'},
+              body: payload,
+            )
+            .timeout(const Duration(seconds: 6));
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          return;
+        }
+      } catch (_) {
+        // Ignore network/endpoint errors so app flow never blocks
+      }
+    }
+  }
 }
 
 void main() async {
@@ -86,7 +166,10 @@ void main() async {
     try {
       await MobileAds.instance.initialize();
     } catch (e) {
-      print("AdMob initialization error: $e");
+      debugPrint("AdMob initialization error: $e");
+    }
+    if (loggedIn) {
+      UserProfile.syncLeadToBackend(eventType: 'app_open');
     }
   }
 
@@ -129,7 +212,7 @@ class _GoogleAdMobBannerWidgetState extends State<GoogleAdMobBannerWidget> {
 
   void _loadBannerAd() {
     _bannerAd = BannerAd(
-      adUnitId: 'ca-app-pub-3940256099942544/6300978111',
+      adUnitId: AdConfig.bannerAdUnitId,
       size: AdSize.banner,
       request: const AdRequest(),
       listener: BannerAdListener(
@@ -138,6 +221,12 @@ class _GoogleAdMobBannerWidgetState extends State<GoogleAdMobBannerWidget> {
         },
         onAdFailedToLoad: (ad, error) {
           ad.dispose();
+          if (mounted) {
+            setState(() {
+              _bannerAd = null;
+              _isAdLoaded = false;
+            });
+          }
         },
       ),
     )..load();
@@ -151,25 +240,71 @@ class _GoogleAdMobBannerWidgetState extends State<GoogleAdMobBannerWidget> {
 
   @override
   Widget build(BuildContext context) {
-    if (!kIsWeb && _isAdLoaded && _bannerAd != null) {
-      return Container(
-        alignment: Alignment.center,
-        width: _bannerAd!.size.width.toDouble(),
-        height: _bannerAd!.size.height.toDouble(),
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        child: AdWidget(ad: _bannerAd!),
-      );
+    if (kIsWeb || !_isAdLoaded || _bannerAd == null) {
+      return const SizedBox.shrink();
     }
     return Container(
-      height: 50,
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      color: Colors.grey.shade200,
       alignment: Alignment.center,
-      child: const Text(
-        "Google AdMob Banner Space",
-        style: TextStyle(fontSize: 10, color: Colors.grey),
+      width: _bannerAd!.size.width.toDouble(),
+      height: _bannerAd!.size.height.toDouble(),
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      child: AdWidget(ad: _bannerAd!),
+    );
+  }
+}
+
+class InterstitialAdManager {
+  static InterstitialAd? _interstitialAd;
+  static bool _isLoading = false;
+
+  static void load() {
+    if (kIsWeb || _isLoading || _interstitialAd != null) return;
+    _isLoading = true;
+    InterstitialAd.load(
+      adUnitId: AdConfig.interstitialAdUnitId,
+      request: const AdRequest(),
+      adLoadCallback: InterstitialAdLoadCallback(
+        onAdLoaded: (ad) {
+          _interstitialAd = ad;
+          _isLoading = false;
+        },
+        onAdFailedToLoad: (error) {
+          _interstitialAd = null;
+          _isLoading = false;
+        },
       ),
     );
+  }
+
+  static void showThenRun({
+    required bool isSubscribed,
+    required VoidCallback onComplete,
+  }) {
+    if (kIsWeb || isSubscribed) {
+      onComplete();
+      return;
+    }
+
+    final ad = _interstitialAd;
+    _interstitialAd = null;
+    load(); // Preload next ad
+
+    if (ad == null) {
+      onComplete();
+      return;
+    }
+
+    ad.fullScreenContentCallback = FullScreenContentCallback(
+      onAdDismissedFullScreenContent: (ad) {
+        ad.dispose();
+        onComplete();
+      },
+      onAdFailedToShowFullScreenContent: (ad, error) {
+        ad.dispose();
+        onComplete();
+      },
+    );
+    ad.show();
   }
 }
 
@@ -183,26 +318,45 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _otpController = TextEditingController();
-  final TextEditingController _cityController = TextEditingController();
-  final TextEditingController _stateController = TextEditingController();
 
   String _selectedRole = 'Contractor';
+  String _selectedState = 'Rajasthan';
+  String _selectedCity = 'Udaipur';
+  String _generatedOtp = '';
+  bool _acceptedTerms = false;
   bool _otpSent = false;
   bool _isLoading = false;
 
-  void _sendOtp() {
-    String phone = _phoneController.text.trim();
-    String city = _cityController.text.trim();
-    String state = _stateController.text.trim();
+  final RegExp _indianMobileRegex = RegExp(r'^[6-9]\d{9}$');
 
-    if (phone.length < 10 || city.isEmpty || state.isEmpty) {
+  void _sendOtp() {
+    final String phone = _phoneController.text.trim();
+    if (!_indianMobileRegex.hasMatch(phone)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text("Kripya Mobile, City aur State sahi se bharein.")),
+            content: Text("कृपया 10 अंकों का सही भारतीय मोबाइल नंबर (6-9 से शुरू) डालें।")),
       );
       return;
     }
+    if (_selectedState.isEmpty || _selectedCity.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("कृपया सूची से सही State और City चुनें।")),
+      );
+      return;
+    }
+    if (!_acceptedTerms) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text("कृपया Privacy Policy और Terms चेकबॉक्स पर टिक करें।")),
+      );
+      return;
+    }
+
     setState(() => _isLoading = true);
+    // For real SMS delivery in production, wire Firebase Phone Auth / MSG91 here
+    _generatedOtp =
+        (1000 + (DateTime.now().millisecondsSinceEpoch % 9000)).toString();
+
     Future.delayed(const Duration(seconds: 1), () {
       if (!mounted) return;
       setState(() {
@@ -210,36 +364,45 @@ class _AuthScreenState extends State<AuthScreen> {
         _otpSent = true;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("OTP sent to +91 $phone (Demo OTP: 1234)")),
+        SnackBar(
+            content: Text(
+                "OTP तैयार है: $_generatedOtp (SMS gateway जुड़ने तक verification code)")),
       );
     });
   }
 
   void _verifyOtp() async {
-    String otp = _otpController.text.trim();
-    if (otp == "1234" || otp.length == 4) {
-      UserProfile.phone = _phoneController.text.trim();
-      UserProfile.role = _selectedRole;
-      UserProfile.city = _cityController.text.trim();
-      UserProfile.state = _stateController.text.trim();
-      UserProfile.isRegistered = true;
-
-      await UserProfile.saveSession();
-
-      if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const MasterHomeScreen()),
-      );
-    } else {
+    final String otp = _otpController.text.trim();
+    if (otp.isEmpty || otp != _generatedOtp) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Invalid OTP! Kripya '1234' dalein.")),
+        const SnackBar(content: Text("गलत OTP! भेजा गया सही 4-digit OTP डालें।")),
       );
+      return;
     }
+
+    UserProfile.phone = _phoneController.text.trim();
+    UserProfile.role = _selectedRole;
+    UserProfile.city = _selectedCity;
+    UserProfile.state = _selectedState;
+    UserProfile.isRegistered = true;
+
+    await UserProfile.saveSession();
+    await UserProfile.syncLeadToBackend(eventType: 'registration');
+
+    if (!mounted) return;
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (context) => const MasterHomeScreen()),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final cities = indiaStatesAndCities[_selectedState] ?? ['Other'];
+    if (!cities.contains(_selectedCity)) {
+      _selectedCity = cities.first;
+    }
+
     return Scaffold(
       backgroundColor: const Color(0xFF14233C),
       body: Center(
@@ -268,6 +431,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     controller: _phoneController,
                     keyboardType: TextInputType.phone,
                     maxLength: 10,
+                    enabled: !_otpSent,
                     decoration: const InputDecoration(
                         labelText: "Mobile Number",
                         prefixText: "+91 ",
@@ -291,21 +455,58 @@ class _AuthScreenState extends State<AuthScreen> {
                           value: 'FactoryOwner',
                           child: Text('फैक्ट्री ओनर (Factory Owner)')),
                     ],
-                    onChanged: (val) =>
-                        setState(() => _selectedRole = val ?? 'Contractor'),
+                    onChanged: _otpSent
+                        ? null
+                        : (val) =>
+                            setState(() => _selectedRole = val ?? 'Contractor'),
                   ),
                   const SizedBox(height: 12),
-                  TextField(
-                      controller: _cityController,
-                      decoration: const InputDecoration(
-                          labelText: "City (शहर)", border: OutlineInputBorder())),
+                  DropdownButtonFormField<String>(
+                    value: _selectedState,
+                    decoration: const InputDecoration(
+                        labelText: "State (राज्य)",
+                        border: OutlineInputBorder()),
+                    items: indiaStatesAndCities.keys
+                        .map((st) => DropdownMenuItem(value: st, child: Text(st)))
+                        .toList(),
+                    onChanged: _otpSent
+                        ? null
+                        : (val) {
+                            if (val == null) return;
+                            final nextCities =
+                                indiaStatesAndCities[val] ?? ['Other'];
+                            setState(() {
+                              _selectedState = val;
+                              _selectedCity = nextCities.first;
+                            });
+                          },
+                  ),
                   const SizedBox(height: 12),
-                  TextField(
-                      controller: _stateController,
-                      decoration: const InputDecoration(
-                          labelText: "State (राज्य)",
-                          border: OutlineInputBorder())),
-                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    value: _selectedCity,
+                    decoration: const InputDecoration(
+                        labelText: "City (शहर)", border: OutlineInputBorder()),
+                    items: cities
+                        .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                        .toList(),
+                    onChanged: _otpSent
+                        ? null
+                        : (val) => setState(
+                            () => _selectedCity = val ?? cities.first),
+                  ),
+                  const SizedBox(height: 10),
+                  CheckboxListTile(
+                    value: _acceptedTerms,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    onChanged: (val) =>
+                        setState(() => _acceptedTerms = val ?? false),
+                    title: const Text(
+                      "मैं Privacy Policy, Terms और lead/usage logging से सहमत हूँ।",
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   if (_otpSent) ...[
                     TextField(
                         controller: _otpController,
@@ -315,7 +516,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             labelText: "Enter 4-digit OTP",
                             border: OutlineInputBorder(),
                             counterText: "")),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                   ],
                   SizedBox(
                     width: double.infinity,
@@ -328,7 +529,10 @@ class _AuthScreenState extends State<AuthScreen> {
                           _isLoading ? null : (_otpSent ? _verifyOtp : _sendOtp),
                       child: _isLoading
                           ? const CircularProgressIndicator(color: Colors.white)
-                          : Text(_otpSent ? "Verify OTP & Enter" : "Get OTP & Register",
+                          : Text(
+                              _otpSent
+                                  ? "Verify OTP & Enter"
+                                  : "Get OTP & Register",
                               style: const TextStyle(
                                   fontSize: 15, fontWeight: FontWeight.bold)),
                     ),
@@ -355,6 +559,12 @@ class _MasterHomeScreenState extends State<MasterHomeScreen> {
   int edgeCredits = 5;
   int cutListCredits = 5;
   bool isSubscribed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    InterstitialAdManager.load();
+  }
 
   void _showSubscriptionDialog() {
     showDialog(
@@ -981,6 +1191,7 @@ class _LaminateMatchingScreenState extends State<LaminateMatchingScreen> {
   @override
   void initState() {
     super.initState();
+    InterstitialAdManager.load();
     _fetchBrands();
   }
 
@@ -1004,7 +1215,7 @@ class _LaminateMatchingScreenState extends State<LaminateMatchingScreen> {
         }
       }
     } catch (e) {
-      print("Error fetching brands: $e");
+      debugPrint("Error fetching brands: $e");
     } finally {
       if (mounted) {
         setState(() => _isBrandsLoading = false);
@@ -1032,75 +1243,6 @@ class _LaminateMatchingScreenState extends State<LaminateMatchingScreen> {
     });
   }
 
-  void _showAdBeforeMatch(Function onAdFinished) {
-    if (widget.isSubscribed || kIsWeb) {
-      onAdFinished();
-      return;
-    }
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) {
-        int secondsLeft = 6;
-        return StatefulBuilder(
-          builder: (context, setStateDialog) {
-            Future.delayed(const Duration(seconds: 1), () {
-              if (secondsLeft > 1) {
-                if (mounted) {
-                  try {
-                    setStateDialog(() {
-                      if (secondsLeft > 0) {
-                        secondsLeft--;
-                      }
-                    });
-                  } catch (e) {}
-                }
-              } else {
-                if (Navigator.canPop(context)) {
-                  Navigator.pop(context);
-                  onAdFinished();
-                }
-              }
-            });
-
-            return AlertDialog(
-              backgroundColor: const Color(0xFF14233C),
-              title: const Text("Google AdMob Interstitial Ad",
-                  style: TextStyle(color: Colors.amber, fontSize: 16)),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                      "Sponsored Advertisement\nUpgrade to Pro (@ ₹199) to remove all ads!",
-                      style: TextStyle(color: Colors.white, fontSize: 13),
-                      textAlign: TextAlign.center),
-                  const SizedBox(height: 20),
-                  Text("Ad closing in ${secondsLeft}s...",
-                      style: const TextStyle(
-                          color: Colors.orangeAccent,
-                          fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 10),
-                  const LinearProgressIndicator(color: Colors.amber),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    onAdFinished();
-                  },
-                  child: const Text("Skip Ad",
-                      style: TextStyle(color: Colors.white70)),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
   Future<void> _matchLaminateImage() async {
     if (_imageBytes == null) return;
     List<String> activeBrands = _selectedBrandsMap.entries
@@ -1113,39 +1255,42 @@ class _LaminateMatchingScreenState extends State<LaminateMatchingScreen> {
       return;
     }
 
-    _showAdBeforeMatch(() async {
-      if (!mounted) return;
-      setState(() => _isLoading = true);
-      try {
-        var request =
-            http.MultipartRequest('POST', Uri.parse('$baseUrl/match_laminate'));
-        request.fields['brands'] = activeBrands.join(',');
-        request.fields['crop_x'] = _cropX.toString();
-        request.fields['crop_y'] = _cropY.toString();
-        request.fields['category'] = _selectedCategory.trim().toLowerCase();
-        request.files.add(http.MultipartFile.fromBytes(
-          'image',
-          _imageBytes!,
-          filename: _fileName.isNotEmpty ? _fileName : 'upload.jpg',
-        ));
+    InterstitialAdManager.showThenRun(
+      isSubscribed: widget.isSubscribed,
+      onComplete: () async {
+        if (!mounted) return;
+        setState(() => _isLoading = true);
+        try {
+          var request = http.MultipartRequest(
+              'POST', Uri.parse('$baseUrl/match_laminate'));
+          request.fields['brands'] = activeBrands.join(',');
+          request.fields['crop_x'] = _cropX.toString();
+          request.fields['crop_y'] = _cropY.toString();
+          request.fields['category'] = _selectedCategory.trim().toLowerCase();
+          request.files.add(http.MultipartFile.fromBytes(
+            'image',
+            _imageBytes!,
+            filename: _fileName.isNotEmpty ? _fileName : 'upload.jpg',
+          ));
 
-        var res = await http.Response.fromStream(await request.send());
-        if (res.statusCode == 200 && mounted) {
-          var decodedBody = json.decode(res.body);
-          setState(() {
-            _matchResults =
-                (decodedBody is Map && decodedBody['matches'] != null)
-                    ? decodedBody['matches']
-                    : [];
-            _isLoading = false;
-          });
-        } else if (mounted) {
-          setState(() => _isLoading = false);
+          var res = await http.Response.fromStream(await request.send());
+          if (res.statusCode == 200 && mounted) {
+            var decodedBody = json.decode(res.body);
+            setState(() {
+              _matchResults =
+                  (decodedBody is Map && decodedBody['matches'] != null)
+                      ? decodedBody['matches']
+                      : [];
+              _isLoading = false;
+            });
+          } else if (mounted) {
+            setState(() => _isLoading = false);
+          }
+        } catch (e) {
+          if (mounted) setState(() => _isLoading = false);
         }
-      } catch (e) {
-        if (mounted) setState(() => _isLoading = false);
-      }
-    });
+      },
+    );
   }
 
   Widget _buildReportCardWidget() {
@@ -1204,8 +1349,9 @@ class _LaminateMatchingScreenState extends State<LaminateMatchingScreen> {
             var item = entry.value;
             double score = ((item is Map ? item['score'] : 0) ?? 0) * 100;
             String brand = (item is Map ? item['brand'] : '') ?? '';
-            String category = (item is Map ? item['category'] : _selectedCategory) ??
-                _selectedCategory;
+            String category =
+                (item is Map ? item['category'] : _selectedCategory) ??
+                    _selectedCategory;
             String filename = (item is Map ? item['filename'] : '') ?? '';
             String itemName = (item is Map ? item['name'] : '') ?? '';
             String thumbUrl = buildEncodedAssetUrl(
@@ -1276,7 +1422,10 @@ class _LaminateMatchingScreenState extends State<LaminateMatchingScreen> {
 
       if (kIsWeb) {
         await Share.shareXFiles(
-          [XFile.fromData(imageBytes, name: 'woodmat_laminate_report.jpg', mimeType: 'image/jpeg')],
+          [
+            XFile.fromData(imageBytes,
+                name: 'woodmat_laminate_report.jpg', mimeType: 'image/jpeg')
+          ],
           text: "Flazzor WoodMat Laminate Matching Report",
         );
         return;
@@ -1293,8 +1442,8 @@ class _LaminateMatchingScreenState extends State<LaminateMatchingScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Error exporting JPG: $e")));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text("Error exporting JPG: $e")));
       }
     }
   }
@@ -1656,6 +1805,7 @@ class _EdgeBandingScreenState extends State<EdgeBandingScreen> {
   @override
   void initState() {
     super.initState();
+    InterstitialAdManager.load();
     _fetchBrandsForEdgeScreen();
   }
 
@@ -1687,7 +1837,7 @@ class _EdgeBandingScreenState extends State<EdgeBandingScreen> {
         }
       }
     } catch (e) {
-      print("Error fetching brands for edge screen: $e");
+      debugPrint("Error fetching brands for edge screen: $e");
     } finally {
       if (mounted) {
         setState(() => _isBrandsLoading = false);
@@ -1719,7 +1869,7 @@ class _EdgeBandingScreenState extends State<EdgeBandingScreen> {
         });
       }
     } catch (e) {
-      print("Error fetching laminate list: $e");
+      debugPrint("Error fetching laminate list: $e");
     }
   }
 
@@ -1757,7 +1907,7 @@ class _EdgeBandingScreenState extends State<EdgeBandingScreen> {
         });
       }
     } catch (e) {
-      print("Error loading image from catalog: $e");
+      debugPrint("Error loading image from catalog: $e");
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -1780,75 +1930,6 @@ class _EdgeBandingScreenState extends State<EdgeBandingScreen> {
     });
   }
 
-  void _showAdBeforeMatch(Function onAdFinished) {
-    if (widget.isSubscribed || kIsWeb) {
-      onAdFinished();
-      return;
-    }
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) {
-        int secondsLeft = 6;
-        return StatefulBuilder(
-          builder: (context, setStateDialog) {
-            Future.delayed(const Duration(seconds: 1), () {
-              if (secondsLeft > 1) {
-                if (mounted) {
-                  try {
-                    setStateDialog(() {
-                      if (secondsLeft > 0) {
-                        secondsLeft--;
-                      }
-                    });
-                  } catch (e) {}
-                }
-              } else {
-                if (Navigator.canPop(context)) {
-                  Navigator.pop(context);
-                  onAdFinished();
-                }
-              }
-            });
-
-            return AlertDialog(
-              backgroundColor: const Color(0xFF14233C),
-              title: const Text("Google AdMob Interstitial Ad",
-                  style: TextStyle(color: Colors.amber, fontSize: 16)),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                      "Sponsored Advertisement\nUpgrade to Pro (@ ₹199) to remove all ads!",
-                      style: TextStyle(color: Colors.white, fontSize: 13),
-                      textAlign: TextAlign.center),
-                  const SizedBox(height: 20),
-                  Text("Ad closing in ${secondsLeft}s...",
-                      style: const TextStyle(
-                          color: Colors.orangeAccent,
-                          fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 10),
-                  const LinearProgressIndicator(color: Colors.amber),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    onAdFinished();
-                  },
-                  child: const Text("Skip Ad",
-                      style: TextStyle(color: Colors.white70)),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
   Future<void> _matchEdge() async {
     if (_imageBytes == null) return;
     List<String> activeEdgeBrands = _selectedEdgeBrandsMap.entries
@@ -1861,40 +1942,44 @@ class _EdgeBandingScreenState extends State<EdgeBandingScreen> {
       return;
     }
 
-    _showAdBeforeMatch(() async {
-      if (!mounted) return;
-      setState(() => _isLoading = true);
-      try {
-        var request =
-            http.MultipartRequest('POST', Uri.parse('$baseUrl/match'));
-        request.fields['brands'] = activeEdgeBrands.join(',');
-        request.fields['crop_x'] = _cropX.toString();
-        request.fields['crop_y'] = _cropY.toString();
-        request.fields['category'] = _selectedEdgeCategory.trim().toLowerCase();
-        request.files.add(http.MultipartFile.fromBytes(
-          'image',
-          _imageBytes!,
-          filename: _fileName.isNotEmpty ? _fileName : 'upload.jpg',
-        ));
+    InterstitialAdManager.showThenRun(
+      isSubscribed: widget.isSubscribed,
+      onComplete: () async {
+        if (!mounted) return;
+        setState(() => _isLoading = true);
+        try {
+          var request =
+              http.MultipartRequest('POST', Uri.parse('$baseUrl/match'));
+          request.fields['brands'] = activeEdgeBrands.join(',');
+          request.fields['crop_x'] = _cropX.toString();
+          request.fields['crop_y'] = _cropY.toString();
+          request.fields['category'] =
+              _selectedEdgeCategory.trim().toLowerCase();
+          request.files.add(http.MultipartFile.fromBytes(
+            'image',
+            _imageBytes!,
+            filename: _fileName.isNotEmpty ? _fileName : 'upload.jpg',
+          ));
 
-        var res = await http.Response.fromStream(await request.send());
-        if (res.statusCode == 200 && mounted) {
-          var decodedBody = json.decode(res.body);
-          setState(() {
-            _matchResults =
-                (decodedBody is Map && decodedBody['matches'] != null)
-                    ? decodedBody['matches']
-                    : [];
-          });
+          var res = await http.Response.fromStream(await request.send());
+          if (res.statusCode == 200 && mounted) {
+            var decodedBody = json.decode(res.body);
+            setState(() {
+              _matchResults =
+                  (decodedBody is Map && decodedBody['matches'] != null)
+                      ? decodedBody['matches']
+                      : [];
+            });
+          }
+        } catch (e) {
+          debugPrint("Error matching edge: $e");
+        } finally {
+          if (mounted) {
+            setState(() => _isLoading = false);
+          }
         }
-      } catch (e) {
-        print("Error matching edge: $e");
-      } finally {
-        if (mounted) {
-          setState(() => _isLoading = false);
-        }
-      }
-    });
+      },
+    );
   }
 
   Widget _buildEdgeReportCardWidget() {
@@ -2026,7 +2111,10 @@ class _EdgeBandingScreenState extends State<EdgeBandingScreen> {
 
       if (kIsWeb) {
         await Share.shareXFiles(
-          [XFile.fromData(imageBytes, name: 'woodmat_edge_report.jpg', mimeType: 'image/jpeg')],
+          [
+            XFile.fromData(imageBytes,
+                name: 'woodmat_edge_report.jpg', mimeType: 'image/jpeg')
+          ],
           text: "Flazzor WoodMat Edge Banding Report",
         );
         return;
@@ -2043,8 +2131,8 @@ class _EdgeBandingScreenState extends State<EdgeBandingScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Error exporting JPG: $e")));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text("Error exporting JPG: $e")));
       }
     }
   }
