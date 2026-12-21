@@ -9,14 +9,15 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
-    signingConfigs {
+        signingConfigs {
         create("release") {
-            storeFile = file("upload-keystore.jks")
+            storeFile = file("new-upload-keystore.jks")
             storePassword = "flazzor123"
             keyAlias = "upload"
             keyPassword = "flazzor123"
         }
     }
+
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -27,8 +28,8 @@ android {
         applicationId = "com.flazzor.woodmat"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
-        versionCode = 8        // <--- वर्जन कोड 6 कर दिया गया है
-        versionName = "1.0.8"  // <--- वर्जन नाम 1.0.6 कर दिया गया है
+        versionCode = 11        // <--- वर्जन कोड 6 कर दिया गया है
+        versionName = "1.0.11"  // <--- वर्जन नाम 1.0.6 कर दिया गया है
         multiDexEnabled = true
     }
 

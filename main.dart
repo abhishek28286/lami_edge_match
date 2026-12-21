@@ -13,16 +13,16 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const String baseUrl = 'https://lami-edge-match.onrender.com';
-const String appVersionLabel = '1.0.10+10';
+const String appVersionLabel = '1.0.11+11';
 const String privacyPolicyUrl = 'https://abhishek28286.github.io/woodmat-privacy/';
 const String supabaseBucketBase =
     'https://ehyjgdqwkfzqcktxwudn.supabase.co/storage/v1/object/public/flazzor-assets';
 
 class AdConfig {
-  // Replace with your LIVE AdMob Unit IDs before Production rollout
-  static const String bannerAdUnitId = 'ca-app-pub-3940256099942544/6300978111';
+  // LIVE AdMob Unit IDs for WoodMat (com.flazzor.woodmat)
+  static const String bannerAdUnitId = 'ca-app-pub-4007337675344009/3550489779';
   static const String interstitialAdUnitId =
-      'ca-app-pub-3940256099942544/1033173712';
+      'ca-app-pub-4007337675344009/7954795338';
 }
 
 const Map<String, List<String>> indiaStatesAndCities = {
@@ -220,6 +220,7 @@ class _GoogleAdMobBannerWidgetState extends State<GoogleAdMobBannerWidget> {
           if (mounted) setState(() => _isAdLoaded = true);
         },
         onAdFailedToLoad: (ad, error) {
+          debugPrint("BannerAd failed to load: ${error.code} - ${error.message}");
           ad.dispose();
           if (mounted) {
             setState(() {
@@ -269,6 +270,8 @@ class InterstitialAdManager {
           _isLoading = false;
         },
         onAdFailedToLoad: (error) {
+          debugPrint(
+              "InterstitialAd failed to load: ${error.code} - ${error.message}");
           _interstitialAd = null;
           _isLoading = false;
         },
@@ -300,6 +303,8 @@ class InterstitialAdManager {
         onComplete();
       },
       onAdFailedToShowFullScreenContent: (ad, error) {
+        debugPrint(
+            "InterstitialAd failed to show: ${error.code} - ${error.message}");
         ad.dispose();
         onComplete();
       },
@@ -334,7 +339,8 @@ class _AuthScreenState extends State<AuthScreen> {
     if (!_indianMobileRegex.hasMatch(phone)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text("कृपया 10 अंकों का सही भारतीय मोबाइल नंबर (6-9 से शुरू) डालें।")),
+            content: Text(
+                "कृपया 10 अंकों का सही भारतीय मोबाइल नंबर (6-9 से शुरू) डालें।")),
       );
       return;
     }
@@ -353,7 +359,6 @@ class _AuthScreenState extends State<AuthScreen> {
     }
 
     setState(() => _isLoading = true);
-    // For real SMS delivery in production, wire Firebase Phone Auth / MSG91 here
     _generatedOtp =
         (1000 + (DateTime.now().millisecondsSinceEpoch % 9000)).toString();
 
@@ -1263,10 +1268,13 @@ class _LaminateMatchingScreenState extends State<LaminateMatchingScreen> {
         try {
           var request = http.MultipartRequest(
               'POST', Uri.parse('$baseUrl/match_laminate'));
+          final String normalizedCategory =
+              _selectedCategory.trim().toLowerCase();
           request.fields['brands'] = activeBrands.join(',');
           request.fields['crop_x'] = _cropX.toString();
           request.fields['crop_y'] = _cropY.toString();
-          request.fields['category'] = _selectedCategory.trim().toLowerCase();
+          request.fields['type'] = normalizedCategory;
+          request.fields['category'] = normalizedCategory;
           request.files.add(http.MultipartFile.fromBytes(
             'image',
             _imageBytes!,
@@ -1950,11 +1958,13 @@ class _EdgeBandingScreenState extends State<EdgeBandingScreen> {
         try {
           var request =
               http.MultipartRequest('POST', Uri.parse('$baseUrl/match'));
+          final String normalizedCategory =
+              _selectedEdgeCategory.trim().toLowerCase();
           request.fields['brands'] = activeEdgeBrands.join(',');
           request.fields['crop_x'] = _cropX.toString();
           request.fields['crop_y'] = _cropY.toString();
-          request.fields['category'] =
-              _selectedEdgeCategory.trim().toLowerCase();
+          request.fields['type'] = normalizedCategory;
+          request.fields['category'] = normalizedCategory;
           request.files.add(http.MultipartFile.fromBytes(
             'image',
             _imageBytes!,
