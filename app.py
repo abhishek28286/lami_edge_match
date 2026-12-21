@@ -42,6 +42,8 @@ def _check_supabase_config():
         raise RuntimeError(
             "Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY environment variable."
         )
+    if not SUPABASE_URL.startswith("https://"):
+        raise RuntimeError(f"Invalid SUPABASE_URL format: {SUPABASE_URL!r}")
 
 
 def _save_lead_record(data: dict) -> dict:
@@ -107,12 +109,76 @@ def _fetch_lead_records(limit: int = 200) -> list:
         raise RuntimeError(f"Supabase fetch failed ({e.code}): {err_body}") from e
 
 
+def _normalize_category(item: dict) -> str:
+    raw = (
+        item.get("category")
+        or item.get("type")
+        or item.get("finish_type")
+        or "solid"
+    )
+    return str(raw).strip().lower()
+
+
+def _extract_patch_lab(file_storage, crop_x: float, crop_y: float):
+    img = cv2.imdecode(
+        np.frombuffer(file_storage.read(), np.uint8), cv2.IMREAD_COLOR
+    )
+    if img is None:
+        return None
+    h, w, _ = img.shape
+    cx = int(crop_x * w)
+    cy = int(crop_y * h)
+    patch = img[
+        max(0, cy - 30) : min(h, cy + 30),
+        max(0, cx - 30) : min(w, cx + 30),
+    ]
+    if patch.size == 0:
+        patch = img
+    return np.mean(cv2.cvtColor(patch, cv2.COLOR_BGR2LAB), axis=(0, 1))
+
+
+def _rank_matches(items: list, mean_lab, selected_brands: list, selected_type: str, max_dist: float):
+    brand_set = {b.strip().lower() for b in selected_brands if b.strip()}
+    filtered_count = 0
+    scored = []
+
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        item_brand = str(item.get("brand", "")).strip().lower()
+        if brand_set and item_brand not in brand_set:
+            continue
+
+        item_type = _normalize_category(item)
+        if selected_type and item_type != selected_type:
+            continue
+
+        filtered_count += 1
+        mean_lab_ref = item.get("mean_lab")
+        if mean_lab_ref is None:
+            continue
+
+        lab_dist = float(np.linalg.norm(mean_lab - np.asarray(mean_lab_ref, dtype=np.float32)))
+        if lab_dist > max_dist:
+            continue
+
+        scored.append({
+            "name": item.get("name"),
+            "filename": item.get("filename"),
+            "brand": item.get("brand"),
+            "category": item_type,
+            "score": float(max(0.0, 1.0 - (lab_dist / max_dist))),
+        })
+
+    scored.sort(key=lambda x: x["score"], reverse=True)
+    return scored[:5], filtered_count
+
+
 def load_data():
     global loaded_all_laminates, loaded_edge_swatches
     lam_path = os.path.join(BASE_DIR, "laminates_index.pkl")
     edge_path = os.path.join(BASE_DIR, "edge_swatches_index.pkl")
 
-    # 1. Load Laminates
     try:
         if os.path.exists(lam_path):
             with open(lam_path, "rb") as f:
@@ -128,7 +194,6 @@ def load_data():
     except Exception as e:
         print(f"Error loading laminates: {e}")
 
-    # 2. Load Edge Swatches (Sabhi keys aur formats ko handle karne ke liye)
     try:
         if os.path.exists(edge_path):
             with open(edge_path, "rb") as f:
@@ -163,7 +228,9 @@ def home():
         "status": "Flazzor Interior Backend is Running!",
         "laminates_loaded": len(loaded_all_laminates),
         "swatches_loaded": len(loaded_edge_swatches),
-        "supabase_leads_configured": bool(SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY),
+        "supabase_leads_configured": bool(
+            SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY
+        ),
     }), 200
 
 
@@ -210,8 +277,6 @@ def get_brands():
                 if b:
                     edge_brands.add(str(b).strip())
 
-        print(f"DEBUG: Found Edge Brands Count -> {len(edge_brands)}")
-
         return jsonify({
             "laminate_brands": sorted(list(lam_brands)),
             "edge_brands": sorted(list(edge_brands)),
@@ -226,16 +291,21 @@ def get_laminate_list():
     brand = request.args.get("brand")
     if not brand:
         return jsonify({"error": "Brand is required"}), 400
+    category_filter = (request.args.get("type") or request.args.get("category") or "").strip().lower()
     try:
         brand_items = []
         for item in loaded_all_laminates:
-            if str(item.get("brand", "")).strip() == str(brand).strip():
-                brand_items.append({
-                    "filename": item.get("filename", ""),
-                    "name": item.get("name", ""),
-                    "brand": item.get("brand", ""),
-                    "category": item.get("category", "solid"),
-                })
+            if str(item.get("brand", "")).strip() != str(brand).strip():
+                continue
+            cat = _normalize_category(item)
+            if category_filter and cat != category_filter:
+                continue
+            brand_items.append({
+                "filename": item.get("filename", ""),
+                "name": item.get("name", ""),
+                "brand": item.get("brand", ""),
+                "category": cat,
+            })
         return jsonify({"items": brand_items}), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -246,16 +316,21 @@ def get_edge_list():
     brand = request.args.get("brand")
     if not brand:
         return jsonify({"error": "Brand is required"}), 400
+    category_filter = (request.args.get("type") or request.args.get("category") or "").strip().lower()
     try:
         brand_items = []
         for item in loaded_edge_swatches:
-            if str(item.get("brand", "")).strip() == str(brand).strip():
-                brand_items.append({
-                    "filename": item.get("filename", ""),
-                    "name": item.get("name", ""),
-                    "brand": item.get("brand", ""),
-                    "category": item.get("category", "solid"),
-                })
+            if str(item.get("brand", "")).strip() != str(brand).strip():
+                continue
+            cat = _normalize_category(item)
+            if category_filter and cat != category_filter:
+                continue
+            brand_items.append({
+                "filename": item.get("filename", ""),
+                "name": item.get("name", ""),
+                "brand": item.get("brand", ""),
+                "category": cat,
+            })
         return jsonify({"items": brand_items}), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -292,41 +367,27 @@ def match_laminate():
         selected_brands = (
             [b.strip() for b in brands_param.split(",")] if brands_param else []
         )
+        selected_type = (
+            request.form.get("type") or request.form.get("category") or ""
+        ).strip().lower()
         crop_x = float(request.form.get("crop_x", 0.5))
         crop_y = float(request.form.get("crop_y", 0.5))
 
         if "image" not in request.files:
             return jsonify({"error": "No image uploaded"}), 400
 
-        file = request.files["image"]
-        img = cv2.imdecode(np.frombuffer(file.read(), np.uint8), cv2.IMREAD_COLOR)
-        if img is None:
+        mean_lab = _extract_patch_lab(request.files["image"], crop_x, crop_y)
+        if mean_lab is None:
             return jsonify({"error": "Invalid image"}), 400
 
-        h, w, _ = img.shape
-        patch = img[
-            max(0, int(crop_y * h) - 30) : min(h, int(crop_y * h) + 30),
-            max(0, int(crop_x * w) - 30) : min(w, int(crop_x * w) + 30),
-        ]
-        mean_lab = np.mean(cv2.cvtColor(patch, cv2.COLOR_BGR2LAB), axis=(0, 1))
-
-        results = []
-        for lam in loaded_all_laminates:
-            if str(lam.get("brand", "")).strip() not in selected_brands:
-                continue
-            lab_dist = np.linalg.norm(mean_lab - lam["mean_lab"])
-            if lab_dist > 140.0:
-                continue
-            results.append({
-                "name": lam.get("name"),
-                "filename": lam.get("filename"),
-                "brand": lam.get("brand"),
-                "category": lam.get("category"),
-                "score": float(max(0.0, 1.0 - (lab_dist / 140.0))),
-            })
-
-        results = sorted(results, key=lambda x: x["score"], reverse=True)[:5]
-        return jsonify({"matches": results}), 200
+        results, filtered_count = _rank_matches(
+            loaded_all_laminates, mean_lab, selected_brands, selected_type, 140.0
+        )
+        return jsonify({
+            "matches": results,
+            "filtered_count": filtered_count,
+            "type_filter_applied": selected_type or None,
+        }), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -338,41 +399,27 @@ def match_uploaded():
         selected_brands = (
             [b.strip() for b in brands_param.split(",")] if brands_param else []
         )
+        selected_type = (
+            request.form.get("type") or request.form.get("category") or ""
+        ).strip().lower()
         crop_x = float(request.form.get("crop_x", 0.5))
         crop_y = float(request.form.get("crop_y", 0.5))
 
         if "image" not in request.files:
             return jsonify({"error": "No image uploaded"}), 400
 
-        file = request.files["image"]
-        img = cv2.imdecode(np.frombuffer(file.read(), np.uint8), cv2.IMREAD_COLOR)
-        if img is None:
+        mean_lab = _extract_patch_lab(request.files["image"], crop_x, crop_y)
+        if mean_lab is None:
             return jsonify({"error": "Invalid image"}), 400
 
-        h, w, _ = img.shape
-        patch = img[
-            max(0, int(crop_y * h) - 30) : min(h, int(crop_y * h) + 30),
-            max(0, int(crop_x * w) - 30) : min(w, int(crop_x * w) + 30),
-        ]
-        mean_lab = np.mean(cv2.cvtColor(patch, cv2.COLOR_BGR2LAB), axis=(0, 1))
-
-        results = []
-        for swatch in loaded_edge_swatches:
-            if str(swatch.get("brand", "")).strip() not in selected_brands:
-                continue
-            lab_dist = np.linalg.norm(mean_lab - swatch["mean_lab"])
-            if lab_dist > 120.0:
-                continue
-            results.append({
-                "name": swatch.get("name"),
-                "filename": swatch.get("filename"),
-                "brand": swatch.get("brand"),
-                "category": swatch.get("category"),
-                "score": float(max(0.0, 1.0 - (lab_dist / 120.0))),
-            })
-
-        results = sorted(results, key=lambda x: x["score"], reverse=True)[:5]
-        return jsonify({"matches": results}), 200
+        results, filtered_count = _rank_matches(
+            loaded_edge_swatches, mean_lab, selected_brands, selected_type, 120.0
+        )
+        return jsonify({
+            "matches": results,
+            "filtered_count": filtered_count,
+            "type_filter_applied": selected_type or None,
+        }), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
