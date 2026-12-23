@@ -17,9 +17,7 @@ CORS(app)
 loaded_all_laminates = []
 loaded_edge_swatches = []
 
-SUPABASE_PUBLIC_URL = (
-    "https://ehyjgdqwkfzqcktxwudn.supabase.co/storage/v1/object/public/flazzor-assets"
-)
+R2_PUBLIC_URL = "https://pub-e0ec64cdb60347998696108424e40bb5.r2.dev"
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 
@@ -228,6 +226,7 @@ def home():
         "status": "Flazzor Interior Backend is Running!",
         "laminates_loaded": len(loaded_all_laminates),
         "swatches_loaded": len(loaded_edge_swatches),
+        "r2_assets_url": R2_PUBLIC_URL,
         "supabase_leads_configured": bool(
             SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY
         ),
@@ -344,7 +343,7 @@ def get_lam_image(brand, category, filename):
         else filename
     )
     safe_path = target_path.replace("[", "_").replace("]", "_")
-    cloud_url = f"{SUPABASE_PUBLIC_URL}/laminate/{safe_path}"
+    cloud_url = f"{R2_PUBLIC_URL}/laminate/{safe_path}"
     return redirect(cloud_url)
 
 
@@ -356,7 +355,7 @@ def get_edge_image(brand, category, filename):
         else filename
     )
     safe_path = target_path.replace("[", "_").replace("]", "_")
-    cloud_url = f"{SUPABASE_PUBLIC_URL}/edge/{safe_path}"
+    cloud_url = f"{R2_PUBLIC_URL}/edge/{safe_path}"
     return redirect(cloud_url)
 
 

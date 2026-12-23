@@ -15,8 +15,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 const String baseUrl = 'https://lami-edge-match.onrender.com';
 const String appVersionLabel = '1.0.11+11';
 const String privacyPolicyUrl = 'https://abhishek28286.github.io/woodmat-privacy/';
-const String supabaseBucketBase =
-    'https://ehyjgdqwkfzqcktxwudn.supabase.co/storage/v1/object/public/flazzor-assets';
+const String r2BucketBase =
+    'https://pub-e0ec64cdb60347998696108424e40bb5.r2.dev';
 
 class AdConfig {
   // LIVE AdMob Unit IDs for WoodMat (com.flazzor.woodmat)
@@ -82,7 +82,7 @@ String buildEncodedAssetUrl({
           .replaceAll('[', '_')
           .replaceAll(']', '_');
 
-  final String fullUrl = '$supabaseBucketBase/$folder/$rawPath';
+  final String fullUrl = '$r2BucketBase/$folder/$rawPath';
   return Uri.encodeFull(fullUrl);
 }
 
@@ -2520,3 +2520,6 @@ class _EdgeBandingScreenState extends State<EdgeBandingScreen> {
     );
   }
 }
+```[cite: 3]
+
+इसे `lib/main.dart` में पेस्ट करके `flutter clean` और `flutter pub get` (अगर ज़रूरत हो) के बाद बिल्ड करके देख लें।
