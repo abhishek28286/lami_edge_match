@@ -17,7 +17,7 @@ CORS(app)
 loaded_all_laminates = []
 loaded_edge_swatches = []
 
-R2_PUBLIC_URL = "https://pub-e0ec64cdb60347998696108424e40bb5.r2.dev"
+R2_PUBLIC_URL = "https://pub-e0ec64cdb60347998696108424e40b5.r2.dev"
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 
