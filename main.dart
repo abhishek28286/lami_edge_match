@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
@@ -343,20 +343,20 @@ class _AuthScreenState extends State<AuthScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
             content: Text(
-                "कृपया 10 अंकों का सही भारतीय मोबाइल नंबर (6-9 से शुरू) डालें।")),
+                "????? 10 ????? ?? ??? ?????? ?????? ???? (6-9 ?? ????) ??????")),
       );
       return;
     }
     if (_selectedState.isEmpty || _selectedCity.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("कृपया सूची से सही State और City चुनें।")),
+        const SnackBar(content: Text("????? ???? ?? ??? State ?? City ??????")),
       );
       return;
     }
     if (!_acceptedTerms) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text("कृपया Privacy Policy और Terms चेकबॉक्स पर टिक करें।")),
+            content: Text("????? Privacy Policy ?? Terms ???????? ?? ??? ?????")),
       );
       return;
     }
@@ -374,7 +374,7 @@ class _AuthScreenState extends State<AuthScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
             content: Text(
-                "OTP तैयार है: $_generatedOtp (SMS gateway जुड़ने तक verification code)")),
+                "OTP ????? ??: $_generatedOtp (SMS gateway ?????? ?? verification code)")),
       );
     });
   }
@@ -383,7 +383,7 @@ class _AuthScreenState extends State<AuthScreen> {
     final String otp = _otpController.text.trim();
     if (otp.isEmpty || otp != _generatedOtp) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("गलत OTP! भेजा गया सही 4-digit OTP डालें।")),
+        const SnackBar(content: Text("??? OTP! ???? ??? ??? 4-digit OTP ??????")),
       );
       return;
     }
@@ -455,13 +455,13 @@ class _AuthScreenState extends State<AuthScreen> {
                     items: const [
                       DropdownMenuItem(
                           value: 'Contractor',
-                          child: Text('ठेकेदार / कारपेंटर (Contractor)')),
+                          child: Text('??????? / ???????? (Contractor)')),
                       DropdownMenuItem(
                           value: 'Architect',
-                          child: Text('आर्किटेक्ट / डिजाइनर (Architect)')),
+                          child: Text('?????????? / ??????? (Architect)')),
                       DropdownMenuItem(
                           value: 'FactoryOwner',
-                          child: Text('फैक्ट्री ओनर (Factory Owner)')),
+                          child: Text('???????? ??? (Factory Owner)')),
                     ],
                     onChanged: _otpSent
                         ? null
@@ -472,7 +472,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   DropdownButtonFormField<String>(
                     value: _selectedState,
                     decoration: const InputDecoration(
-                        labelText: "State (राज्य)",
+                        labelText: "State (?????)",
                         border: OutlineInputBorder()),
                     items: indiaStatesAndCities.keys
                         .map((st) => DropdownMenuItem(value: st, child: Text(st)))
@@ -493,7 +493,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   DropdownButtonFormField<String>(
                     value: _selectedCity,
                     decoration: const InputDecoration(
-                        labelText: "City (शहर)", border: OutlineInputBorder()),
+                        labelText: "City (???)", border: OutlineInputBorder()),
                     items: cities
                         .map((c) => DropdownMenuItem(value: c, child: Text(c)))
                         .toList(),
@@ -510,7 +510,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     onChanged: (val) =>
                         setState(() => _acceptedTerms = val ?? false),
                     title: const Text(
-                      "मैं Privacy Policy, Terms और lead/usage logging से सहमत हूँ।",
+                      "??? Privacy Policy, Terms ?? lead/usage logging ?? ???? ????",
                       style: TextStyle(fontSize: 12),
                     ),
                   ),
@@ -590,11 +590,11 @@ class _MasterHomeScreenState extends State<MasterHomeScreen> {
             Text("Ads dekhne ki jhanjhat hamesha ke liye khatm karein!",
                 style: TextStyle(fontWeight: FontWeight.bold)),
             SizedBox(height: 10),
-            Text("✅ Unlimited Laminate & Edge Matching"),
-            Text("✅ Unlimited CutList Optimizer"),
-            Text("✅ No Google Ads / No Credit Limits"),
+            Text("? Unlimited Laminate & Edge Matching"),
+            Text("? Unlimited CutList Optimizer"),
+            Text("? No Google Ads / No Credit Limits"),
             SizedBox(height: 15),
-            Text("Sirf ₹199 / Month",
+            Text("Sirf ?199 / Month",
                 style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
@@ -614,9 +614,9 @@ class _MasterHomeScreenState extends State<MasterHomeScreen> {
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
                   content: Text(
-                      "🎉 Congratulations! You are now a Flazzor Pro Member.")));
+                      "?? Congratulations! You are now a Flazzor Pro Member.")));
             },
-            child: const Text("Subscribe Now (₹199)"),
+            child: const Text("Subscribe Now (?199)"),
           ),
         ],
       ),
@@ -642,7 +642,7 @@ class _MasterHomeScreenState extends State<MasterHomeScreen> {
               Navigator.pop(context);
               onCreditsAdded();
               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                  content: Text("🎉 Reward video watched! +5 Credits added.")));
+                  content: Text("?? Reward video watched! +5 Credits added.")));
             },
             child: const Text("Watch 30s Video (+5 Credits)"),
           ),
@@ -680,7 +680,7 @@ class _MasterHomeScreenState extends State<MasterHomeScreen> {
                         color:
                             isSubscribed ? Colors.green : Colors.amber.shade700,
                         borderRadius: BorderRadius.circular(15)),
-                    child: Text(isSubscribed ? "PRO ⭐" : "Pro ₹199",
+                    child: Text(isSubscribed ? "PRO ?" : "Pro ?199",
                         style: const TextStyle(
                             color: Colors.white,
                             fontSize: 10,
@@ -750,7 +750,7 @@ class _MasterHomeScreenState extends State<MasterHomeScreen> {
                       },
                       icon: const Icon(Icons.layers, size: 22),
                       label: Text(
-                          "Laminate Matching\n(Credits: ${isSubscribed ? '∞' : laminateCredits})"),
+                          "Laminate Matching\n(Credits: ${isSubscribed ? '8' : laminateCredits})"),
                       style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.blue.shade800,
                           foregroundColor: Colors.white,
@@ -776,7 +776,7 @@ class _MasterHomeScreenState extends State<MasterHomeScreen> {
                       },
                       icon: const Icon(Icons.border_style, size: 22),
                       label: Text(
-                          "Edge Banding\n(Credits: ${isSubscribed ? '∞' : edgeCredits})"),
+                          "Edge Banding\n(Credits: ${isSubscribed ? '8' : edgeCredits})"),
                       style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.green.shade700,
                           foregroundColor: Colors.white,
@@ -802,7 +802,7 @@ class _MasterHomeScreenState extends State<MasterHomeScreen> {
                       },
                       icon: const Icon(Icons.dashboard_customize, size: 22),
                       label: Text(
-                          "CutList Optimizer\n(Credits: ${isSubscribed ? '∞' : cutListCredits})"),
+                          "CutList Optimizer\n(Credits: ${isSubscribed ? '8' : cutListCredits})"),
                       style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.orange.shade800,
                           foregroundColor: Colors.white,
@@ -822,7 +822,7 @@ class _MasterHomeScreenState extends State<MasterHomeScreen> {
                               builder: (context) =>
                                   const TrainingManualScreen())),
                       icon: const Icon(Icons.menu_book, size: 18),
-                      label: const Text("📚 ट्रेनिंग मैनुअल (हिंदी)"),
+                      label: const Text("?? ???????? ?????? (?????)"),
                       style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.teal.shade700,
                           foregroundColor: Colors.white),
@@ -835,7 +835,7 @@ class _MasterHomeScreenState extends State<MasterHomeScreen> {
                               builder: (context) =>
                                   const CatalogRequestScreen())),
                       icon: const Icon(Icons.folder_shared, size: 18),
-                      label: const Text("📂 Add Catalog (₹200)"),
+                      label: const Text("?? Add Catalog (?200)"),
                       style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.purple.shade700,
                           foregroundColor: Colors.white),
@@ -892,7 +892,7 @@ class _CutListDirectScreenState extends State<CutListDirectScreen> {
 
   void _triggerShareReport() {
     Share.share(
-      "🪚 Flazzor WoodMat - CutList Optimizer Report\n\n"
+      "?? Flazzor WoodMat - CutList Optimizer Report\n\n"
       "Aapke liye cutting layout aur optimization report taiyar hai:\n${widget.url}",
       subject: "WoodMat CutList Optimizer Report",
     );
@@ -935,21 +935,21 @@ class TrainingManualScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: const Color(0xFF14233C),
-        title: const Text("ट्रेनिंग मैनुअल (हिंदी)",
+        title: const Text("???????? ?????? (?????)",
             style: TextStyle(color: Colors.white)),
         iconTheme: const IconThemeData(color: Colors.white),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: const [
-          Text("WoodMat उपयोग करने की गाइड",
+          Text("WoodMat ????? ???? ?? ????",
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           SizedBox(height: 12),
-          Text("1. Laminate Matching: Gallery या Camera से फ़ोटो चुनें, ब्रांड व प्रकार (Solid/Texture) चुनें, और 'MATCH START' दबाएँ।"),
+          Text("1. Laminate Matching: Gallery ?? Camera ?? ????? ?????, ?????? ? ?????? (Solid/Texture) ?????, ?? 'MATCH START' ??????"),
           SizedBox(height: 8),
-          Text("2. Edge Banding: किसी भी laminate से मिलती हुई edge banding खोजें और रिपोर्ट शेयर करें।"),
+          Text("2. Edge Banding: ???? ?? laminate ?? ????? ??? edge banding ????? ?? ??????? ???? ?????"),
           SizedBox(height: 8),
-          Text("3. CutList Optimizer: प्लाईवुड/HDHMR कटिंग प्लान बनाने के लिए शीट व पार्ट साइज़ डालें।"),
+          Text("3. CutList Optimizer: ????????/HDHMR ????? ????? ????? ?? ??? ??? ? ????? ????? ??????"),
         ],
       ),
     );
@@ -964,7 +964,7 @@ class CatalogRequestScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: const Color(0xFF14233C),
-        title: const Text("Add Catalog (₹200)",
+        title: const Text("Add Catalog (?200)",
             style: TextStyle(color: Colors.white)),
         iconTheme: const IconThemeData(color: Colors.white),
       ),
@@ -973,11 +973,11 @@ class CatalogRequestScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text("नया कैटलॉग जुड़वाएँ",
+            const Text("??? ?????? ????????",
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
             const SizedBox(height: 10),
             const Text(
-                "अपना PDF/इमेज कैटलॉग जुड़वाने के लिए WhatsApp या कॉल पर संपर्क करें।"),
+                "???? PDF/???? ?????? ???????? ?? ??? WhatsApp ?? ??? ?? ?????? ?????"),
             const SizedBox(height: 20),
             ElevatedButton.icon(
               onPressed: () {
@@ -1012,7 +1012,7 @@ class _LaminateMatchingScreenState extends State<LaminateMatchingScreen> {
   List<String> _allBrands = [];
   Set<String> _selectedBrands = {};
   String _selectedType = 'solid';
-  List> _matches = [];
+  List _matches = [];
   bool _isLoading = false;
   bool _isMatching = false;
 
@@ -1276,7 +1276,7 @@ class _EdgeBandingScreenState extends State<EdgeBandingScreen> {
   List<String> _allBrands = [];
   Set<String> _selectedBrands = {};
   String _selectedType = 'solid';
-  List> _matches = [];
+List _matches = [];
   bool _isLoading = false;
   bool _isMatching = false;
 
@@ -1520,3 +1520,4 @@ class _EdgeBandingScreenState extends State<EdgeBandingScreen> {
     );
   }
 }
+
