@@ -17,7 +17,14 @@ CORS(app)
 loaded_all_laminates = []
 loaded_edge_swatches = []
 
-R2_PUBLIC_URL = "https://pub-e0ec64cdb60347998696108424e40b5.r2.dev"
+R2_PUBLIC_URL = (
+    os.environ.get(
+        "R2_PUBLIC_URL",
+        "https://pub-e0ec64cdb6d3479988696168424e40b5.r2.dev",
+    )
+    .strip()
+    .rstrip("/")
+)
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 
@@ -114,7 +121,22 @@ def _normalize_category(item: dict) -> str:
         or item.get("finish_type")
         or "solid"
     )
-    return str(raw).strip().lower()
+    val = str(raw).strip().lower()
+    if "text" in val:
+        return "texture"
+    if "solid" in val:
+        return "solid"
+    return val or "solid"
+
+
+def _normalize_brand_key(value: str) -> str:
+    return " ".join(str(value or "").strip().lower().replace("_", " ").split())
+
+
+def _encode_r2_key(key: str) -> str:
+    cleaned = key.replace("[", "_").replace("]", "_").strip("/")
+    parts = [urllib.parse.quote(p, safe="-_.~") for p in cleaned.split("/") if p]
+    return "/".join(parts)
 
 
 def _extract_patch_lab(file_storage, crop_x: float, crop_y: float):
@@ -136,14 +158,14 @@ def _extract_patch_lab(file_storage, crop_x: float, crop_y: float):
 
 
 def _rank_matches(items: list, mean_lab, selected_brands: list, selected_type: str, max_dist: float):
-    brand_set = {b.strip().lower() for b in selected_brands if b.strip()}
+    brand_set = {_normalize_brand_key(b) for b in selected_brands if b.strip()}
     filtered_count = 0
     scored = []
 
     for item in items:
         if not isinstance(item, dict):
             continue
-        item_brand = str(item.get("brand", "")).strip().lower()
+        item_brand = _normalize_brand_key(item.get("brand", ""))
         if brand_set and item_brand not in brand_set:
             continue
 
@@ -160,9 +182,13 @@ def _rank_matches(items: list, mean_lab, selected_brands: list, selected_type: s
         if lab_dist > max_dist:
             continue
 
+        filename = str(item.get("filename") or "").strip()
+        if filename and not filename.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+            filename = f"{filename}.jpg"
+
         scored.append({
             "name": item.get("name"),
-            "filename": item.get("filename"),
+            "filename": filename,
             "brand": item.get("brand"),
             "category": item_type,
             "score": float(max(0.0, 1.0 - (lab_dist / max_dist))),
@@ -285,26 +311,39 @@ def get_brands():
         return jsonify({"error": str(e)}), 500
 
 
+def _build_item_list(source_items: list, brand: str, category_filter: str):
+    target_brand = _normalize_brand_key(brand)
+    items = []
+    for item in source_items:
+        if not isinstance(item, dict):
+            continue
+        if _normalize_brand_key(item.get("brand", "")) != target_brand:
+            continue
+        cat = _normalize_category(item)
+        if category_filter and cat != category_filter:
+            continue
+        filename = str(item.get("filename") or "").strip()
+        if filename and not filename.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+            filename = f"{filename}.jpg"
+        items.append({
+            "filename": filename,
+            "name": item.get("name", ""),
+            "brand": item.get("brand", ""),
+            "category": cat,
+        })
+    return items
+
+
 @app.route("/get_laminate_list", methods=["GET"])
 def get_laminate_list():
-    brand = request.args.get("brand")
+    brand = (request.args.get("brand") or "").strip()
     if not brand:
-        return jsonify({"error": "Brand is required"}), 400
-    category_filter = (request.args.get("type") or request.args.get("category") or "").strip().lower()
+        return jsonify({"error": "Brand is required", "items": []}), 400
+    category_filter = (
+        request.args.get("type") or request.args.get("category") or ""
+    ).strip().lower()
     try:
-        brand_items = []
-        for item in loaded_all_laminates:
-            if str(item.get("brand", "")).strip() != str(brand).strip():
-                continue
-            cat = _normalize_category(item)
-            if category_filter and cat != category_filter:
-                continue
-            brand_items.append({
-                "filename": item.get("filename", ""),
-                "name": item.get("name", ""),
-                "brand": item.get("brand", ""),
-                "category": cat,
-            })
+        brand_items = _build_item_list(loaded_all_laminates, brand, category_filter)
         return jsonify({"items": brand_items}), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -312,51 +351,56 @@ def get_laminate_list():
 
 @app.route("/get_edge_list", methods=["GET"])
 def get_edge_list():
-    brand = request.args.get("brand")
+    brand = (request.args.get("brand") or "").strip()
     if not brand:
-        return jsonify({"error": "Brand is required"}), 400
-    category_filter = (request.args.get("type") or request.args.get("category") or "").strip().lower()
+        return jsonify({"error": "Brand is required", "items": []}), 400
+    category_filter = (
+        request.args.get("type") or request.args.get("category") or ""
+    ).strip().lower()
     try:
-        brand_items = []
-        for item in loaded_edge_swatches:
-            if str(item.get("brand", "")).strip() != str(brand).strip():
-                continue
-            cat = _normalize_category(item)
-            if category_filter and cat != category_filter:
-                continue
-            brand_items.append({
-                "filename": item.get("filename", ""),
-                "name": item.get("name", ""),
-                "brand": item.get("brand", ""),
-                "category": cat,
-            })
+        brand_items = _build_item_list(loaded_edge_swatches, brand, category_filter)
         return jsonify({"items": brand_items}), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
 
+def _resolve_r2_redirect(prefix: str, brand: str, category: str, filename: str):
+    cat = (category or "solid").strip().lower()
+    clean_file = urllib.parse.unquote(filename or "").strip()
+    candidates = [clean_file]
+    if clean_file and not clean_file.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+        candidates.append(f"{clean_file}.jpg")
+
+    cat_candidates = [cat, "texture" if cat == "solid" else "solid"]
+    keys_to_try = []
+    for c in cat_candidates:
+        for fn in candidates:
+            rel = fn if fn.startswith(f"{brand}/") else f"{brand}/{c}/{fn}"
+            keys_to_try.append(_encode_r2_key(f"{prefix}/{rel}"))
+
+    # Fast HEAD check on primary candidate, fallback if 404
+    for encoded_key in keys_to_try[:-1]:
+        url = f"{R2_PUBLIC_URL}/{encoded_key}"
+        try:
+            req = urllib.request.Request(url, method="HEAD")
+            with urllib.request.urlopen(req, timeout=4) as resp:
+                if resp.status == 200:
+                    return redirect(url, code=302)
+        except Exception:
+            continue
+
+    final_url = f"{R2_PUBLIC_URL}/{keys_to_try[-1]}"
+    return redirect(final_url, code=302)
+
+
 @app.route("/laminate/<brand>/<category>/<filename>", methods=["GET"])
 def get_lam_image(brand, category, filename):
-    target_path = (
-        f"{brand}/{category}/{filename}"
-        if not filename.startswith(brand)
-        else filename
-    )
-    safe_path = target_path.replace("[", "_").replace("]", "_")
-    cloud_url = f"{R2_PUBLIC_URL}/laminate/{safe_path}"
-    return redirect(cloud_url)
+    return _resolve_r2_redirect("laminate", brand, category, filename)
 
 
 @app.route("/edge/<brand>/<category>/<filename>", methods=["GET"])
 def get_edge_image(brand, category, filename):
-    target_path = (
-        f"{brand}/{category}/{filename}"
-        if not filename.startswith(brand)
-        else filename
-    )
-    safe_path = target_path.replace("[", "_").replace("]", "_")
-    cloud_url = f"{R2_PUBLIC_URL}/edge/{safe_path}"
-    return redirect(cloud_url)
+    return _resolve_r2_redirect("edge", brand, category, filename)
 
 
 @app.route("/match_laminate", methods=["POST"])

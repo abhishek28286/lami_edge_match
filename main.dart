@@ -13,10 +13,10 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const String baseUrl = 'https://lami-edge-match.onrender.com';
-const String appVersionLabel = '1.0.11+11';
+const String appVersionLabel = '1.0.13+13';
 const String privacyPolicyUrl = 'https://abhishek28286.github.io/woodmat-privacy/';
 const String r2BucketBase =
-    'https://pub-e0ec64cdb60347998696108424e40bb5.r2.dev';
+    'https://pub-e0ec64cdb6d3479988696168424e40b5.r2.dev';
 
 class AdConfig {
   // LIVE AdMob Unit IDs for WoodMat (com.flazzor.woodmat)
@@ -71,18 +71,28 @@ String buildEncodedAssetUrl({
   required String category,
   required String filename,
 }) {
+  final String cleanFolder = folder.trim().toLowerCase();
   final String cleanBrand = brand.trim();
-  final String cleanCategory = category.trim().toLowerCase();
-  final String actualFileName =
+  final String rawCat = category.trim().toLowerCase();
+  final String cleanCategory = rawCat.contains('text') ? 'texture' : 'solid';
+
+  String cleanFile =
       (filename.contains('/') ? filename.split('/').last : filename).trim();
+  if (cleanFile.isNotEmpty &&
+      !cleanFile.toLowerCase().endsWith('.jpg') &&
+      !cleanFile.toLowerCase().endsWith('.jpeg') &&
+      !cleanFile.toLowerCase().endsWith('.png') &&
+      !cleanFile.toLowerCase().endsWith('.webp')) {
+    cleanFile = '$cleanFile.jpg';
+  }
 
   final String rawPath = filename.trim().isNotEmpty && filename.contains('/')
       ? filename.trim().replaceAll('[', '_').replaceAll(']', '_')
-      : '$cleanBrand/$cleanCategory/$actualFileName'
+      : '$cleanBrand/$cleanCategory/$cleanFile'
           .replaceAll('[', '_')
           .replaceAll(']', '_');
 
-  final String fullUrl = '$r2BucketBase/$folder/$rawPath';
+  final String fullUrl = '$r2BucketBase/$cleanFolder/$rawPath';
   return Uri.encodeFull(fullUrl);
 }
 
@@ -150,9 +160,7 @@ class UserProfile {
         if (res.statusCode >= 200 && res.statusCode < 300) {
           return;
         }
-      } catch (_) {
-        // Ignore network/endpoint errors so app flow never blocks
-      }
+      } catch (_) {}
     }
   }
 }
@@ -220,7 +228,6 @@ class _GoogleAdMobBannerWidgetState extends State<GoogleAdMobBannerWidget> {
           if (mounted) setState(() => _isAdLoaded = true);
         },
         onAdFailedToLoad: (ad, error) {
-          debugPrint("BannerAd failed to load: ${error.code} - ${error.message}");
           ad.dispose();
           if (mounted) {
             setState(() {
@@ -270,8 +277,6 @@ class InterstitialAdManager {
           _isLoading = false;
         },
         onAdFailedToLoad: (error) {
-          debugPrint(
-              "InterstitialAd failed to load: ${error.code} - ${error.message}");
           _interstitialAd = null;
           _isLoading = false;
         },
@@ -290,7 +295,7 @@ class InterstitialAdManager {
 
     final ad = _interstitialAd;
     _interstitialAd = null;
-    load(); // Preload next ad
+    load();
 
     if (ad == null) {
       onComplete();
@@ -303,8 +308,6 @@ class InterstitialAdManager {
         onComplete();
       },
       onAdFailedToShowFullScreenContent: (ad, error) {
-        debugPrint(
-            "InterstitialAd failed to show: ${error.code} - ${error.message}");
         ad.dispose();
         onComplete();
       },
@@ -580,10 +583,10 @@ class _MasterHomeScreenState extends State<MasterHomeScreen> {
           SizedBox(width: 8),
           Text("Flazzor Pro Pass")
         ]),
-        content: Column(
+        content: const Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
+          children: [
             Text("Ads dekhne ki jhanjhat hamesha ke liye khatm karein!",
                 style: TextStyle(fontWeight: FontWeight.bold)),
             SizedBox(height: 10),
@@ -889,10 +892,8 @@ class _CutListDirectScreenState extends State<CutListDirectScreen> {
 
   void _triggerShareReport() {
     Share.share(
-      "🪚 **Flazzor WoodMat - CutList Optimizer Report**\n\n"
-      "Udaipur's Best Modular Furniture B2B Solution.\n"
-      "Aapke liye cutting layout aur optimization report taiyar hai. Is link par click karke turant dekhein:\n\n"
-      "${widget.url}",
+      "🪚 Flazzor WoodMat - CutList Optimizer Report\n\n"
+      "Aapke liye cutting layout aur optimization report taiyar hai:\n${widget.url}",
       subject: "WoodMat CutList Optimizer Report",
     );
   }
@@ -904,38 +905,24 @@ class _CutListDirectScreenState extends State<CutListDirectScreen> {
         backgroundColor: const Color(0xFF14233C),
         title: const Text("WoodMat CutList Optimizer Pro",
             style: TextStyle(color: Colors.white, fontSize: 16)),
+        iconTheme: const IconThemeData(color: Colors.white),
         actions: [
           IconButton(
-            icon: const Icon(Icons.picture_as_pdf, color: Colors.white),
-            tooltip: "Share Report",
+            icon: const Icon(Icons.share, color: Colors.white),
             onPressed: _triggerShareReport,
           ),
         ],
       ),
-      body: kIsWeb
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text("Web preview me CutList link:",
-                        style: TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 8),
-                    SelectableText(widget.url),
-                  ],
-                ),
-              ),
-            )
-          : Stack(
-              children: [
-                if (_controller != null) WebViewWidget(controller: _controller!),
-                if (_isLoading)
-                  const Center(
-                      child:
-                          CircularProgressIndicator(color: Color(0xFF14233C))),
-              ],
-            ),
+      body: Stack(
+        children: [
+          if (_controller != null)
+            WebViewWidget(controller: _controller!)
+          else
+            const Center(child: Text("CutList Optimizer WebView unavailable")),
+          if (_isLoading)
+            const Center(child: CircularProgressIndicator()),
+        ],
+      ),
     );
   }
 }
@@ -947,220 +934,59 @@ class TrainingManualScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-          backgroundColor: const Color(0xFF14233C),
-          title: const Text("📚 Flazzor हिंदी ट्रेनिंग मैनुअल")),
-      body: SingleChildScrollView(
+        backgroundColor: const Color(0xFF14233C),
+        title: const Text("ट्रेनिंग मैनुअल (हिंदी)",
+            style: TextStyle(color: Colors.white)),
+        iconTheme: const IconThemeData(color: Colors.white),
+      ),
+      body: ListView(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
-            GoogleAdMobBannerWidget(),
-            SizedBox(height: 10),
-            Text(
-                "📚 WoodMat / Flazzor Master Suite - आधिकारिक हिंदी ट्रेनिंग मैनुअल",
-                style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF14233C))),
-            Text(
-                "फर्म: Flazzor Interiors, Udaipur (उदयपुर, राजस्थान)\nअनुभव: 20+ वर्ष मॉड्यूलर फर्नीचर निर्माण और बी2बी सॉल्यूशंस",
-                style: TextStyle(fontSize: 12, color: Colors.grey)),
-            Divider(height: 30),
-            Text("✂️ 1. कटलिस्ट ऑप्टिमाइज़र (CutList Optimizer)",
-                style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF14233C))),
-            SizedBox(height: 4),
-            Text(
-                "• स्टॉक मटेरियल मास्टर: स्टॉक शीट की साइज (जैसे मानक 8x4 फीट प्लाईवुड) और ब्लेड की मोटाई (Kerf) सेट करें।\n• पैनल लिस्ट: फर्नीचर डिजाइन के अनुसार हर पीस का नाम, लंबाई, चौड़ाई और आवश्यक पीस की संख्या भरें।\n• ऑप्टिमाइज़ेशन: 'Calculate / Optimize' दबाकर कम से कम शीट वेस्टेज के साथ कटिंग लेआउट प्राप्त करें।"),
-            Divider(height: 30),
-            Text("🎨 2. लेमिनेट मैचिंग (Laminate Matching)",
-                style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF14233C))),
-            SizedBox(height: 4),
-            Text(
-                "• ब्रांड सिलेक्शन: एक्सपेंशन बॉक्स से अपने मनपसंद या आवश्यक ब्रांड्स को चुनें या 'Select All' करें।\n• फोटो अपलोड: गैलरी या कैमरे से लेमिनेट की स्पष्ट फोटो अपलोड करें।\n• क्रॉस-हेयर: पीले रंग के चौकोर बॉक्स को खींचकर (Drag करके) सही शेड पर रखें।\n• मैच स्टार्ट: बटन दबाएं और विज्ञापन के बाद टॉप 5 नज़दीकी शेड कोड और मैचिंग प्रतिशत (%) देखें।"),
-            Divider(height: 30),
-            Text("📐 3. एज बैंडिंग मैचिंग (Edge Banding Matching)",
-                style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF14233C))),
-            SizedBox(height: 4),
-            Text(
-                "• कैटलॉग मोड: सीधे लेमिनेट ब्रांड और कोड चुनकर शेड इमेज ऑटोमैटिक लोड करें।\n• डायरेक्ट मोड: गैलरी या कैमरे से फोटो अपलोड करें।\n• एज ब्रांड्स: अपने पास उपलब्ध एज बैंडिंग ब्रांड्स (जैसे Advance Edge, E3, Pegasus, Rehau) चुनें।\n• मैचिंग: क्रॉस-हेयर सेट करके मैच शुरू करें और सटीक एज बैंड शेड व रिपोर्ट प्राप्त करें।"),
-            SizedBox(height: 15),
-            GoogleAdMobBannerWidget(),
-          ],
-        ),
+        children: const [
+          Text("WoodMat उपयोग करने की गाइड",
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          SizedBox(height: 12),
+          Text("1. Laminate Matching: Gallery या Camera से फ़ोटो चुनें, ब्रांड व प्रकार (Solid/Texture) चुनें, और 'MATCH START' दबाएँ।"),
+          SizedBox(height: 8),
+          Text("2. Edge Banding: किसी भी laminate से मिलती हुई edge banding खोजें और रिपोर्ट शेयर करें।"),
+          SizedBox(height: 8),
+          Text("3. CutList Optimizer: प्लाईवुड/HDHMR कटिंग प्लान बनाने के लिए शीट व पार्ट साइज़ डालें।"),
+        ],
       ),
     );
   }
 }
 
-class CatalogRequestScreen extends StatefulWidget {
+class CatalogRequestScreen extends StatelessWidget {
   const CatalogRequestScreen({Key? key}) : super(key: key);
-
-  @override
-  State<CatalogRequestScreen> createState() => _CatalogRequestScreenState();
-}
-
-class _CatalogRequestScreenState extends State<CatalogRequestScreen> {
-  final _firmController = TextEditingController();
-  final _nameController = TextEditingController();
-  final _phoneController = TextEditingController();
-  final _detailsController = TextEditingController();
-
-  String _pdfFileName = '';
-  bool _isPdfUploaded = false;
-
-  Future<void> _pickPdfFile() async {
-    try {
-      final XFile? file =
-          await ImagePicker().pickImage(source: ImageSource.gallery);
-      if (file != null && mounted) {
-        setState(() {
-          _pdfFileName = file.name;
-          _isPdfUploaded = true;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("📁 Catalog File Uploaded: $_pdfFileName")));
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text("Error uploading file!")));
-      }
-    }
-  }
-
-  void _submitCatalogRequest() {
-    String firm = _firmController.text.trim();
-    String name = _nameController.text.trim();
-    String phone = _phoneController.text.trim();
-
-    if (firm.isEmpty || name.isEmpty || phone.length < 10) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text(
-              "Kripya Firm Name, Contact Name aur Valid Mobile Number bharein!")));
-      return;
-    }
-
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text(
-            "✅ Catalog request submitted successfully! Abhishek (@abhishek28286) will contact you.")));
-    Navigator.pop(context);
-  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-          backgroundColor: const Color(0xFF14233C),
-          title: const Text("📂 Custom Catalog Request (₹200)")),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        backgroundColor: const Color(0xFF14233C),
+        title: const Text("Add Catalog (₹200)",
+            style: TextStyle(color: Colors.white)),
+        iconTheme: const IconThemeData(color: Colors.white),
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(20),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const GoogleAdMobBannerWidget(),
+            const Text("नया कैटलॉग जुड़वाएँ",
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
             const SizedBox(height: 10),
-            const Text("Add Your Brand Catalog",
-                style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF14233C))),
             const Text(
-                "Reach thousands of B2B furniture professionals across India.",
-                style: TextStyle(fontSize: 12, color: Colors.grey)),
-            const SizedBox(height: 15),
-            TextField(
-              controller: _firmController,
-              decoration: const InputDecoration(
-                  labelText: "Firm / Company Name",
-                  border: OutlineInputBorder()),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _nameController,
-              decoration: const InputDecoration(
-                  labelText: "Contact Person Name",
-                  border: OutlineInputBorder()),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _phoneController,
-              keyboardType: TextInputType.phone,
-              maxLength: 10,
-              decoration: const InputDecoration(
-                  labelText: "Contact Mobile Number",
-                  prefixText: "+91 ",
-                  border: OutlineInputBorder(),
-                  counterText: ""),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _detailsController,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                  labelText: "Catalog Description / Notes",
-                  border: OutlineInputBorder()),
-            ),
-            const SizedBox(height: 15),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey),
-                  borderRadius: BorderRadius.circular(6)),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      _isPdfUploaded
-                          ? "Selected File: $_pdfFileName"
-                          : "Upload Catalog PDF / Images",
-                      style: TextStyle(
-                          fontSize: 13,
-                          color: _isPdfUploaded
-                              ? Colors.green.shade700
-                              : Colors.grey.shade700,
-                          fontWeight: FontWeight.w600),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  ElevatedButton.icon(
-                    onPressed: _pickPdfFile,
-                    icon: const Icon(Icons.upload_file, size: 16),
-                    label: const Text("Browse PDF"),
-                    style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.blue.shade800,
-                        foregroundColor: Colors.white),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 15),
-            const Text("⚠️ शुल्क: वेरिफिकेशन मात्र ₹200 प्रति कैटलॉग।",
-                style: TextStyle(
-                    color: Colors.orange, fontWeight: FontWeight.bold)),
+                "अपना PDF/इमेज कैटलॉग जुड़वाने के लिए WhatsApp या कॉल पर संपर्क करें।"),
             const SizedBox(height: 20),
             ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.green.shade700,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              onPressed: _submitCatalogRequest,
-              icon: const Icon(Icons.chat),
-              label: const Text("Submit Catalog Request",
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+              onPressed: () {
+                Share.share(
+                    "Namaste Flazzor WoodMat, mujhe naya catalog add karwana hai. Mobile: +91${UserProfile.phone}");
+              },
+              icon: const Icon(Icons.share),
+              label: const Text("Send Catalog Request"),
             ),
-            const SizedBox(height: 15),
-            const GoogleAdMobBannerWidget(),
           ],
         ),
       ),
@@ -1168,1358 +994,529 @@ class _CatalogRequestScreenState extends State<CatalogRequestScreen> {
   }
 }
 
-// 3. LAMINATE MATCHING SCREEN
 class LaminateMatchingScreen extends StatefulWidget {
   final bool isSubscribed;
-  const LaminateMatchingScreen({Key? key, this.isSubscribed = false})
+  const LaminateMatchingScreen({Key? key, required this.isSubscribed})
       : super(key: key);
 
   @override
-  _LaminateMatchingScreenState createState() => _LaminateMatchingScreenState();
+  State<LaminateMatchingScreen> createState() => _LaminateMatchingScreenState();
 }
 
 class _LaminateMatchingScreenState extends State<LaminateMatchingScreen> {
-  List<String> _allBrands = [];
-  final Map<String, bool> _selectedBrandsMap = {};
-  Uint8List? _imageBytes;
-  String _fileName = '';
-  bool _isLoading = false;
-  bool _isBrandsLoading = true;
-  List<dynamic> _matchResults = [];
-  double _cropX = 0.5, _cropY = 0.5;
-
-  String _selectedCategory = 'solid';
-  bool _isCrosshairMode = false;
-
+  final ImagePicker _picker = ImagePicker();
   final ScreenshotController _screenshotController = ScreenshotController();
+
+  File? _imageFile;
+  Uint8List? _imageBytes;
+  List<String> _allBrands = [];
+  Set<String> _selectedBrands = {};
+  String _selectedType = 'solid';
+  List> _matches = [];
+  bool _isLoading = false;
+  bool _isMatching = false;
 
   @override
   void initState() {
     super.initState();
-    InterstitialAdManager.load();
     _fetchBrands();
   }
 
   Future<void> _fetchBrands() async {
-    if (!mounted) return;
-    setState(() => _isBrandsLoading = true);
+    setState(() => _isLoading = true);
     try {
-      var response = await http.get(Uri.parse('$baseUrl/get_brands'));
-      if (response.statusCode == 200 && mounted) {
-        var data = json.decode(response.body);
-        if (data is Map && data['laminate_brands'] != null) {
-          List<String> brands = List<String>.from(
-              (data['laminate_brands'] as List).map((e) => e.toString()));
+      final res = await http
+          .get(Uri.parse('$baseUrl/get_brands'))
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        final list = List<String>.from(data['laminate_brands'] ?? []);
+        if (mounted) {
           setState(() {
-            _allBrands = brands;
-            _selectedBrandsMap.clear();
-            for (var b in brands) {
-              _selectedBrandsMap[b] = true;
-            }
+            _allBrands = list;
+            _selectedBrands = list.toSet();
           });
         }
       }
-    } catch (e) {
-      debugPrint("Error fetching brands: $e");
-    } finally {
-      if (mounted) {
-        setState(() => _isBrandsLoading = false);
-      }
-    }
-  }
-
-  void _selectAllBrands(bool select) {
-    setState(() {
-      for (var b in _allBrands) {
-        _selectedBrandsMap[b] = select;
-      }
-    });
+    } catch (_) {}
+    if (mounted) setState(() => _isLoading = false);
   }
 
   Future<void> _pickImage(ImageSource source) async {
-    final XFile? file = await ImagePicker().pickImage(source: source);
-    if (file == null || !mounted) return;
-    var bytes = await file.readAsBytes();
+    final picked = await _picker.pickImage(source: source, imageQuality: 85);
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    if (!mounted) return;
     setState(() {
       _imageBytes = bytes;
-      _fileName = file.name;
-      _matchResults = [];
-      _isCrosshairMode = false;
+      if (!kIsWeb) _imageFile = File(picked.path);
+      _matches = [];
     });
   }
 
-  Future<void> _matchLaminateImage() async {
+  Future<void> _runMatch() async {
     if (_imageBytes == null) return;
-    List<String> activeBrands = _selectedBrandsMap.entries
-        .where((e) => e.value)
-        .map((e) => e.key)
-        .toList();
-    if (activeBrands.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text("Kripya kam se kam ek brand chunein!")));
-      return;
-    }
-
-    InterstitialAdManager.showThenRun(
-      isSubscribed: widget.isSubscribed,
-      onComplete: () async {
-        if (!mounted) return;
-        setState(() => _isLoading = true);
-        try {
-          var request = http.MultipartRequest(
-              'POST', Uri.parse('$baseUrl/match_laminate'));
-          final String normalizedCategory =
-              _selectedCategory.trim().toLowerCase();
-          request.fields['brands'] = activeBrands.join(',');
-          request.fields['crop_x'] = _cropX.toString();
-          request.fields['crop_y'] = _cropY.toString();
-          request.fields['type'] = normalizedCategory;
-          request.fields['category'] = normalizedCategory;
-          request.files.add(http.MultipartFile.fromBytes(
-            'image',
-            _imageBytes!,
-            filename: _fileName.isNotEmpty ? _fileName : 'upload.jpg',
-          ));
-
-          var res = await http.Response.fromStream(await request.send());
-          if (res.statusCode == 200 && mounted) {
-            var decodedBody = json.decode(res.body);
-            setState(() {
-              _matchResults =
-                  (decodedBody is Map && decodedBody['matches'] != null)
-                      ? decodedBody['matches']
-                      : [];
-              _isLoading = false;
-            });
-          } else if (mounted) {
-            setState(() => _isLoading = false);
-          }
-        } catch (e) {
-          if (mounted) setState(() => _isLoading = false);
-        }
-      },
-    );
-  }
-
-  Widget _buildReportCardWidget() {
-    return Container(
-      width: 400,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.blue.shade900, width: 2),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-                color: Colors.blue.shade50,
-                borderRadius: BorderRadius.circular(6)),
-            child: const Text(
-              "✨ This card is made by WoodMat, a perfect laminate & edge banding matching app present on Google Play Store.",
-              style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF14233C)),
-              textAlign: TextAlign.center,
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Text("🏆 Flazzor WoodMat - Laminate Report",
-              style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF14233C)),
-              textAlign: TextAlign.center),
-          const SizedBox(height: 10),
-          if (_imageBytes != null) ...[
-            const Text("Uploaded Photo:",
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 4),
-            Center(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.memory(_imageBytes!,
-                    height: 90, width: 90, fit: BoxFit.cover),
-              ),
-            ),
-            const SizedBox(height: 10),
-          ],
-          const Text("Top Matching Results:",
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 6),
-          ..._matchResults.asMap().entries.map((entry) {
-            int index = entry.key;
-            var item = entry.value;
-            double score = ((item is Map ? item['score'] : 0) ?? 0) * 100;
-            String brand = (item is Map ? item['brand'] : '') ?? '';
-            String category =
-                (item is Map ? item['category'] : _selectedCategory) ??
-                    _selectedCategory;
-            String filename = (item is Map ? item['filename'] : '') ?? '';
-            String itemName = (item is Map ? item['name'] : '') ?? '';
-            String thumbUrl = buildEncodedAssetUrl(
-              folder: 'laminate',
-              brand: brand,
-              category: category.toString(),
-              filename: filename,
-            );
-
-            return Container(
-              margin: const EdgeInsets.symmetric(vertical: 3),
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                  color: Colors.grey.shade100,
-                  borderRadius: BorderRadius.circular(6)),
-              child: Row(
-                children: [
-                  Image.network(
-                    thumbUrl,
-                    width: 35,
-                    height: 35,
-                    fit: BoxFit.cover,
-                    errorBuilder: (c, e, s) =>
-                        const Icon(Icons.broken_image, size: 30),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text("Rank ${index + 1} - $brand ($category)",
-                            style: const TextStyle(
-                                fontSize: 11, fontWeight: FontWeight.bold)),
-                        Text("Code: $itemName",
-                            style: const TextStyle(
-                                fontSize: 10, color: Colors.grey)),
-                      ],
-                    ),
-                  ),
-                  Text("${score.toStringAsFixed(1)}%",
-                      style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.green)),
-                ],
-              ),
-            );
-          }).toList(),
-          const SizedBox(height: 10),
-          const Divider(),
-          const Text(
-              "📍 Flazzor Interiors, Udaipur | 20+ Years Experience",
-              style: TextStyle(fontSize: 9, color: Colors.grey),
-              textAlign: TextAlign.center),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _exportAndShareJpg() async {
-    if (_matchResults.isEmpty) return;
-
+    setState(() => _isMatching = true);
     try {
-      final Uint8List imageBytes = await _screenshotController.captureFromWidget(
-        Material(child: _buildReportCardWidget()),
-        delay: const Duration(milliseconds: 100),
-      );
+      final request =
+          http.MultipartRequest('POST', Uri.parse('$baseUrl/match_laminate'));
+      request.fields['brands'] = _selectedBrands.join(',');
+      request.fields['type'] = _selectedType;
+      request.fields['crop_x'] = '0.5';
+      request.fields['crop_y'] = '0.5';
+      request.files.add(http.MultipartFile.fromBytes(
+        'image',
+        _imageBytes!,
+        filename: 'query.jpg',
+      ));
 
-      if (kIsWeb) {
-        await Share.shareXFiles(
-          [
-            XFile.fromData(imageBytes,
-                name: 'woodmat_laminate_report.jpg', mimeType: 'image/jpeg')
-          ],
-          text: "Flazzor WoodMat Laminate Matching Report",
-        );
-        return;
+      final streamed =
+          await request.send().timeout(const Duration(seconds: 30));
+      final body = await streamed.stream.bytesToString();
+      if (streamed.statusCode == 200) {
+        final data = jsonDecode(body);
+        final raw = List<dynamic>.from(data['matches'] ?? []);
+        if (mounted) {
+          setState(() {
+            _matches = raw.map((e) => Map<String, dynamic>.from(e)).toList();
+          });
+        }
       }
+    } catch (_) {}
+    if (mounted) setState(() => _isMatching = false);
+  }
 
-      final directory = await getTemporaryDirectory();
-      final imagePath =
-          await File('${directory.path}/woodmat_laminate_report.jpg').create();
-      await imagePath.writeAsBytes(imageBytes);
-
-      if (mounted) {
-        await Share.shareXFiles([XFile(imagePath.path)],
-            text: "Flazzor WoodMat Laminate Matching Report");
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text("Error exporting JPG: $e")));
-      }
-    }
+  Future<void> _exportReport() async {
+    final image = await _screenshotController.capture();
+    if (image == null || kIsWeb) return;
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/woodmat_laminate_report.png');
+    await file.writeAsBytes(image);
+    await Share.shareXFiles([XFile(file.path)],
+        text: 'WoodMat Laminate Matching Report');
   }
 
   @override
   Widget build(BuildContext context) {
-    bool allSelected = _allBrands.isNotEmpty &&
-        _allBrands.every((b) => _selectedBrandsMap[b] == true);
-    int selectedCount = _selectedBrandsMap.values.where((v) => v).length;
-
     return Scaffold(
       appBar: AppBar(
-          backgroundColor: const Color(0xFF14233C),
-          title: const Text("WoodMat Laminate Matching")),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const GoogleAdMobBannerWidget(),
-            if (_isBrandsLoading) ...[
-              Container(
-                padding: const EdgeInsets.all(20),
-                alignment: Alignment.center,
-                child: Column(
-                  children: const [
-                    CircularProgressIndicator(color: Color(0xFF14233C)),
-                    SizedBox(height: 10),
-                    Text("Loading Brands & Colors, Please Wait...",
-                        style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.blueGrey)),
-                  ],
-                ),
-              ),
-            ] else ...[
-              Card(
-                elevation: 2,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8)),
-                child: ExpansionTile(
-                  title: Text(
-                      "Select Brands ($selectedCount / ${_allBrands.length} Selected)",
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 13)),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
+        backgroundColor: const Color(0xFF14233C),
+        title: const Text("WoodMat Laminate Matching",
+            style: TextStyle(color: Colors.white, fontSize: 16)),
+        iconTheme: const IconThemeData(color: Colors.white),
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: Screenshot(
+              controller: _screenshotController,
+              child: ListView(
+                padding: const EdgeInsets.all(12),
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
+                      Text(
+                          "Select Brands (${_selectedBrands.length} / ${_allBrands.length})",
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
                       TextButton(
-                        onPressed: () => _selectAllBrands(!allSelected),
-                        child: Text(
-                            allSelected ? "Deselect All" : "Select All",
-                            style: const TextStyle(fontSize: 11)),
+                        onPressed: () {
+                          setState(() {
+                            if (_selectedBrands.length == _allBrands.length) {
+                              _selectedBrands.clear();
+                            } else {
+                              _selectedBrands = _allBrands.toSet();
+                            }
+                          });
+                        },
+                        child: Text(_selectedBrands.length == _allBrands.length
+                            ? "Deselect All"
+                            : "Select All"),
                       ),
-                      const Icon(Icons.arrow_drop_down),
                     ],
                   ),
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      constraints: const BoxConstraints(maxHeight: 200),
-                      child: SingleChildScrollView(
-                        child: Wrap(
-                          spacing: 6.0,
-                          runSpacing: 4.0,
-                          children: _allBrands.map((brand) {
-                            return FilterChip(
-                              label: Text(brand,
-                                  style: const TextStyle(fontSize: 11)),
-                              selected: _selectedBrandsMap[brand] ?? true,
-                              onSelected: (bool selected) {
-                                setState(() {
-                                  _selectedBrandsMap[brand] = selected;
-                                });
-                              },
-                            );
-                          }).toList(),
-                        ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text("Type: "),
+                      Radio<String>(
+                        value: 'solid',
+                        groupValue: _selectedType,
+                        onChanged: (v) =>
+                            setState(() => _selectedType = v ?? 'solid'),
                       ),
+                      const Text("Solid"),
+                      Radio<String>(
+                        value: 'texture',
+                        groupValue: _selectedType,
+                        onChanged: (v) =>
+                            setState(() => _selectedType = v ?? 'texture'),
+                      ),
+                      const Text("Texture"),
+                    ],
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      ElevatedButton.icon(
+                        onPressed: () => _pickImage(ImageSource.gallery),
+                        icon: const Icon(Icons.photo_library),
+                        label: const Text("Gallery"),
+                      ),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.green.shade700,
+                            foregroundColor: Colors.white),
+                        onPressed: () => _pickImage(ImageSource.camera),
+                        icon: const Icon(Icons.camera_alt),
+                        label: const Text("Camera"),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  if (_imageBytes != null)
+                    Container(
+                      height: 200,
+                      color: Colors.black,
+                      child: Image.memory(_imageBytes!, fit: BoxFit.contain),
                     ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 6),
-            const GoogleAdMobBannerWidget(),
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-              decoration: BoxDecoration(
-                color: Colors.blue.shade50,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.blue.shade200),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Text("Type: ",
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                  Radio<String>(
-                    value: 'solid',
-                    groupValue: _selectedCategory,
-                    onChanged: (val) =>
-                        setState(() => _selectedCategory = val ?? 'solid'),
+                  const SizedBox(height: 10),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.orange.shade800,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    onPressed:
+                        (_imageBytes == null || _isMatching) ? null : _runMatch,
+                    child: _isMatching
+                        ? const CircularProgressIndicator(color: Colors.white)
+                        : const Text("MATCH START",
+                            style: TextStyle(fontWeight: FontWeight.bold)),
                   ),
-                  const Text("Solid",
-                      style:
-                          TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                  const SizedBox(width: 12),
-                  Radio<String>(
-                    value: 'texture',
-                    groupValue: _selectedCategory,
-                    onChanged: (val) =>
-                        setState(() => _selectedCategory = val ?? 'texture'),
-                  ),
-                  const Text("Texture",
-                      style:
-                          TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 12),
+                  ..._matches.asMap().entries.map((entry) {
+                    final idx = entry.key + 1;
+                    final m = entry.value;
+                    final String brand = (m['brand'] ?? '').toString();
+                    final String category =
+                        (m['category'] ?? _selectedType).toString();
+                    final String filename = (m['filename'] ?? '').toString();
+                    final String name = (m['name'] ?? filename).toString();
+                    final double score =
+                        ((m['score'] ?? 0) as num).toDouble() * 100.0;
+                    final String imgUrl = buildEncodedAssetUrl(
+                      folder: 'laminate',
+                      brand: brand,
+                      category: category,
+                      filename: filename,
+                    );
+                    return Card(
+                      child: ListTile(
+                        leading: Image.network(
+                          imgUrl,
+                          width: 52,
+                          height: 52,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) =>
+                              const Icon(Icons.broken_image, size: 40),
+                        ),
+                        title: Text("Rank $idx - $brand",
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text("Code: $name | Type: $category"),
+                        trailing: Text("${score.toStringAsFixed(1)}%",
+                            style: const TextStyle(
+                                color: Colors.green,
+                                fontWeight: FontWeight.bold)),
+                      ),
+                    );
+                  }),
                 ],
               ),
             ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                ElevatedButton.icon(
-                    onPressed: () => _pickImage(ImageSource.gallery),
-                    icon: const Icon(Icons.image),
-                    label: const Text("Gallery")),
-                ElevatedButton.icon(
-                    onPressed: () => _pickImage(ImageSource.camera),
-                    icon: const Icon(Icons.camera_alt),
-                    label: const Text("Camera"),
-                    style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.green.shade700,
-                        foregroundColor: Colors.white)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (_imageBytes != null) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-                decoration: BoxDecoration(
-                  color: Colors.amber.shade50,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: Colors.amber.shade300),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    ChoiceChip(
-                      label: const Text("🔍 Zoom & Pan Mode",
-                          style: TextStyle(fontSize: 11)),
-                      selected: !_isCrosshairMode,
-                      onSelected: (val) =>
-                          setState(() => _isCrosshairMode = false),
-                      selectedColor: Colors.amber.shade300,
-                    ),
-                    const SizedBox(width: 10),
-                    ChoiceChip(
-                      label: const Text("🎯 Place Crosshair Mode",
-                          style: TextStyle(fontSize: 11)),
-                      selected: _isCrosshairMode,
-                      onSelected: (val) =>
-                          setState(() => _isCrosshairMode = true),
-                      selectedColor: Colors.amber.shade300,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 6),
-              Container(
-                height: 320,
+          ),
+          if (_matches.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: SizedBox(
                 width: double.infinity,
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.blue, width: 2),
-                  color: Colors.black,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: ClipRect(
-                  child: InteractiveViewer(
-                    panEnabled: !_isCrosshairMode,
-                    scaleEnabled: true,
-                    minScale: 1.0,
-                    maxScale: 5.0,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        return GestureDetector(
-                          onPanStart: _isCrosshairMode
-                              ? (d) {
-                                  setState(() {
-                                    _cropX = (d.localPosition.dx /
-                                            constraints.maxWidth)
-                                        .clamp(0.0, 1.0);
-                                    _cropY = (d.localPosition.dy /
-                                            constraints.maxHeight)
-                                        .clamp(0.0, 1.0);
-                                  });
-                                }
-                              : null,
-                          onPanUpdate: _isCrosshairMode
-                              ? (d) {
-                                  setState(() {
-                                    _cropX = (d.localPosition.dx /
-                                            constraints.maxWidth)
-                                        .clamp(0.0, 1.0);
-                                    _cropY = (d.localPosition.dy /
-                                            constraints.maxHeight)
-                                        .clamp(0.0, 1.0);
-                                  });
-                                }
-                              : null,
-                          onTapDown: (d) {
-                            setState(() {
-                              _cropX = (d.localPosition.dx /
-                                      constraints.maxWidth)
-                                  .clamp(0.0, 1.0);
-                              _cropY = (d.localPosition.dy /
-                                      constraints.maxHeight)
-                                  .clamp(0.0, 1.0);
-                            });
-                          },
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              Image.memory(_imageBytes!, fit: BoxFit.contain),
-                              Positioned(
-                                left: (_cropX * constraints.maxWidth) - 20,
-                                top: (_cropY * constraints.maxHeight) - 20,
-                                child: Container(
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    border: Border.all(
-                                        color: Colors.yellow, width: 3),
-                                    color: Colors.yellow.withOpacity(0.3),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ),
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green.shade700,
+                      foregroundColor: Colors.white),
+                  onPressed: _exportReport,
+                  icon: const Icon(Icons.download),
+                  label: const Text("Export Report as JPG Image"),
                 ),
               ),
-              const SizedBox(height: 10),
-              ElevatedButton(
-                onPressed: _isLoading ? null : _matchLaminateImage,
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.orange.shade800,
-                    foregroundColor: Colors.white),
-                child: _isLoading
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text("MATCH START",
-                        style: TextStyle(fontWeight: FontWeight.bold)),
-              ),
-            ],
-            const SizedBox(height: 15),
-            const GoogleAdMobBannerWidget(),
-            const SizedBox(height: 10),
-            ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _matchResults.length,
-              itemBuilder: (context, index) {
-                var item = _matchResults[index];
-                double score = ((item is Map ? item['score'] : 0) ?? 0) * 100;
-                String brand = (item is Map ? item['brand'] : '') ?? '';
-                String category =
-                    (item is Map ? item['category'] : _selectedCategory) ??
-                        _selectedCategory;
-                String filename = (item is Map ? item['filename'] : '') ?? '';
-                String itemName = (item is Map ? item['name'] : '') ?? '';
-                String thumbUrl = buildEncodedAssetUrl(
-                  folder: 'laminate',
-                  brand: brand,
-                  category: category.toString(),
-                  filename: filename,
-                );
-                return Card(
-                  child: ListTile(
-                    leading: Image.network(
-                      thumbUrl,
-                      width: 45,
-                      height: 45,
-                      fit: BoxFit.cover,
-                      errorBuilder: (c, e, s) =>
-                          const Icon(Icons.broken_image, color: Colors.grey),
-                    ),
-                    title: Text("Rank ${index + 1} - $brand",
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 13)),
-                    subtitle: Text("Code: $itemName | Type: $category"),
-                    trailing: Text("${score.toStringAsFixed(1)}%",
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold, color: Colors.green)),
-                  ),
-                );
-              },
             ),
-            if (_matchResults.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              ElevatedButton.icon(
-                onPressed: _exportAndShareJpg,
-                icon: const Icon(Icons.download, size: 18),
-                label: const Text("Export Report as JPG Image",
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green.shade700,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-              ),
-            ],
-            const SizedBox(height: 15),
-            const GoogleAdMobBannerWidget(),
-          ],
-        ),
+          if (_isLoading) const LinearProgressIndicator(),
+          const GoogleAdMobBannerWidget(),
+        ],
       ),
     );
   }
 }
 
-// 4. EDGE BANDING SCREEN
 class EdgeBandingScreen extends StatefulWidget {
   final bool isSubscribed;
-  const EdgeBandingScreen({Key? key, this.isSubscribed = false})
+  const EdgeBandingScreen({Key? key, required this.isSubscribed})
       : super(key: key);
 
   @override
-  _EdgeBandingScreenState createState() => _EdgeBandingScreenState();
+  State<EdgeBandingScreen> createState() => _EdgeBandingScreenState();
 }
 
 class _EdgeBandingScreenState extends State<EdgeBandingScreen> {
-  Uint8List? _imageBytes;
-  String _fileName = '';
-  bool _isLoading = false;
-  bool _isBrandsLoading = true;
-  List<dynamic> _matchResults = [];
-  double _cropX = 0.5, _cropY = 0.5;
-
-  List<String> _laminateBrands = [];
-  String? _selectedLaminateBrand;
-  List<dynamic> _laminateItems = [];
-  String? _selectedFilename;
-
-  List<String> _edgeBrands = [];
-  final Map<String, bool> _selectedEdgeBrandsMap = {};
-
-  String _selectedEdgeCategory = 'solid';
-  bool _isCrosshairMode = false;
-
+  final ImagePicker _picker = ImagePicker();
   final ScreenshotController _screenshotController = ScreenshotController();
+
+  Uint8List? _imageBytes;
+  List<String> _allBrands = [];
+  Set<String> _selectedBrands = {};
+  String _selectedType = 'solid';
+  List> _matches = [];
+  bool _isLoading = false;
+  bool _isMatching = false;
 
   @override
   void initState() {
     super.initState();
-    InterstitialAdManager.load();
-    _fetchBrandsForEdgeScreen();
+    _fetchBrands();
   }
 
-  Future<void> _fetchBrandsForEdgeScreen() async {
-    if (!mounted) return;
-    setState(() => _isBrandsLoading = true);
+  Future<void> _fetchBrands() async {
+    setState(() => _isLoading = true);
     try {
-      var res = await http.get(Uri.parse('$baseUrl/get_brands'));
-      if (res.statusCode == 200 && mounted) {
-        var data = json.decode(res.body);
-        if (data is Map) {
-          List<String> lamBrands = data['laminate_brands'] != null
-              ? List<String>.from((data['laminate_brands'] as List)
-                  .map((e) => e.toString()))
-              : [];
-          List<String> edgeBrands = data['edge_brands'] != null
-              ? List<String>.from(
-                  (data['edge_brands'] as List).map((e) => e.toString()))
-              : [];
-
+      final res = await http
+          .get(Uri.parse('$baseUrl/get_brands'))
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        final list = List<String>.from(data['edge_brands'] ?? []);
+        if (mounted) {
           setState(() {
-            _laminateBrands = lamBrands;
-            _edgeBrands = edgeBrands;
-            _selectedEdgeBrandsMap.clear();
-            for (var b in edgeBrands) {
-              _selectedEdgeBrandsMap[b] = true;
-            }
+            _allBrands = list;
+            _selectedBrands = list.toSet();
           });
         }
       }
-    } catch (e) {
-      debugPrint("Error fetching brands for edge screen: $e");
-    } finally {
-      if (mounted) {
-        setState(() => _isBrandsLoading = false);
-      }
-    }
-  }
-
-  void _selectAllEdgeBrands(bool select) {
-    setState(() {
-      for (var b in _edgeBrands) {
-        _selectedEdgeBrandsMap[b] = select;
-      }
-    });
-  }
-
-  Future<void> _fetchLaminateList(String brand) async {
-    try {
-      var res = await http.get(Uri.parse(
-          '$baseUrl/get_laminate_list?brand=${Uri.encodeComponent(brand)}'));
-      if (res.statusCode == 200 && mounted) {
-        var decodedData = json.decode(res.body);
-        setState(() {
-          _laminateItems = decodedData is List
-              ? decodedData
-              : ((decodedData is Map && decodedData['items'] != null)
-                  ? decodedData['items']
-                  : []);
-          _selectedFilename = null;
-        });
-      }
-    } catch (e) {
-      debugPrint("Error fetching laminate list: $e");
-    }
-  }
-
-  Future<void> _onCatalogItemSelected(String? filename) async {
-    if (filename == null ||
-        _selectedLaminateBrand == null ||
-        _laminateItems.isEmpty) {
-      return;
-    }
-    var selectedItem = _laminateItems.firstWhere(
-      (item) =>
-          item is Map && item['filename']?.toString() == filename.toString(),
-      orElse: () => null,
-    );
-    if (selectedItem == null || !mounted) return;
-    String itemCategory = selectedItem['category']?.toString() ?? 'solid';
-
-    setState(() {
-      _selectedFilename = filename;
-      _isLoading = true;
-    });
-
-    try {
-      var imgUrl = buildEncodedAssetUrl(
-        folder: 'laminate',
-        brand: _selectedLaminateBrand!,
-        category: itemCategory,
-        filename: filename,
-      );
-      var imgRes = await http.get(Uri.parse(imgUrl));
-      if (imgRes.statusCode == 200 && mounted) {
-        setState(() {
-          _imageBytes = imgRes.bodyBytes;
-          _isCrosshairMode = false;
-        });
-      }
-    } catch (e) {
-      debugPrint("Error loading image from catalog: $e");
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
-    }
+    } catch (_) {}
+    if (mounted) setState(() => _isLoading = false);
   }
 
   Future<void> _pickImage(ImageSource source) async {
-    final XFile? file = await ImagePicker().pickImage(source: source);
-    if (file == null || !mounted) return;
-    var bytes = await file.readAsBytes();
+    final picked = await _picker.pickImage(source: source, imageQuality: 85);
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    if (!mounted) return;
     setState(() {
       _imageBytes = bytes;
-      _fileName = file.name;
-      _matchResults = [];
-      _selectedLaminateBrand = null;
-      _selectedFilename = null;
-      _laminateItems = [];
-      _isCrosshairMode = false;
+      _matches = [];
     });
   }
 
-  Future<void> _matchEdge() async {
+  Future<void> _runMatch() async {
     if (_imageBytes == null) return;
-    List<String> activeEdgeBrands = _selectedEdgeBrandsMap.entries
-        .where((e) => e.value)
-        .map((e) => e.key)
-        .toList();
-    if (activeEdgeBrands.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text("Kripya kam se kam ek Edge Brand chunein!")));
-      return;
-    }
-
-    InterstitialAdManager.showThenRun(
-      isSubscribed: widget.isSubscribed,
-      onComplete: () async {
-        if (!mounted) return;
-        setState(() => _isLoading = true);
-        try {
-          var request =
-              http.MultipartRequest('POST', Uri.parse('$baseUrl/match'));
-          final String normalizedCategory =
-              _selectedEdgeCategory.trim().toLowerCase();
-          request.fields['brands'] = activeEdgeBrands.join(',');
-          request.fields['crop_x'] = _cropX.toString();
-          request.fields['crop_y'] = _cropY.toString();
-          request.fields['type'] = normalizedCategory;
-          request.fields['category'] = normalizedCategory;
-          request.files.add(http.MultipartFile.fromBytes(
-            'image',
-            _imageBytes!,
-            filename: _fileName.isNotEmpty ? _fileName : 'upload.jpg',
-          ));
-
-          var res = await http.Response.fromStream(await request.send());
-          if (res.statusCode == 200 && mounted) {
-            var decodedBody = json.decode(res.body);
-            setState(() {
-              _matchResults =
-                  (decodedBody is Map && decodedBody['matches'] != null)
-                      ? decodedBody['matches']
-                      : [];
-            });
-          }
-        } catch (e) {
-          debugPrint("Error matching edge: $e");
-        } finally {
-          if (mounted) {
-            setState(() => _isLoading = false);
-          }
-        }
-      },
-    );
-  }
-
-  Widget _buildEdgeReportCardWidget() {
-    return Container(
-      width: 400,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.green.shade900, width: 2),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-                color: Colors.blue.shade50,
-                borderRadius: BorderRadius.circular(6)),
-            child: const Text(
-              "✨ This card is made by WoodMat, a perfect laminate & edge banding matching app present on Google Play Store.",
-              style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF14233C)),
-              textAlign: TextAlign.center,
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Text("🏆 Flazzor WoodMat - Edge Report",
-              style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF14233C)),
-              textAlign: TextAlign.center),
-          const SizedBox(height: 10),
-          if (_imageBytes != null) ...[
-            const Text("Uploaded Photo:",
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 4),
-            Center(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.memory(_imageBytes!,
-                    height: 90, width: 90, fit: BoxFit.cover),
-              ),
-            ),
-            const SizedBox(height: 10),
-          ],
-          const Text("Top Matching Results:",
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 6),
-          ..._matchResults.asMap().entries.map((entry) {
-            int index = entry.key;
-            var item = entry.value;
-            double score = ((item is Map ? item['score'] : 0) ?? 0) * 100;
-            String brand = (item is Map ? item['brand'] : '') ?? '';
-            String category =
-                (item is Map ? item['category'] : _selectedEdgeCategory) ??
-                    _selectedEdgeCategory;
-            String filename = (item is Map ? item['filename'] : '') ?? '';
-            String itemName = (item is Map ? item['name'] : '') ?? '';
-            String edgeThumbUrl = buildEncodedAssetUrl(
-              folder: 'edge',
-              brand: brand,
-              category: category.toString(),
-              filename: filename,
-            );
-
-            return Container(
-              margin: const EdgeInsets.symmetric(vertical: 3),
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                  color: Colors.grey.shade100,
-                  borderRadius: BorderRadius.circular(6)),
-              child: Row(
-                children: [
-                  Image.network(
-                    edgeThumbUrl,
-                    width: 35,
-                    height: 35,
-                    fit: BoxFit.cover,
-                    errorBuilder: (c, e, s) =>
-                        const Icon(Icons.broken_image, size: 30),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text("Rank ${index + 1} - $brand ($category)",
-                            style: const TextStyle(
-                                fontSize: 11, fontWeight: FontWeight.bold)),
-                        Text("Code: $itemName",
-                            style: const TextStyle(
-                                fontSize: 10, color: Colors.grey)),
-                      ],
-                    ),
-                  ),
-                  Text("${score.toStringAsFixed(1)}%",
-                      style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.green)),
-                ],
-              ),
-            );
-          }).toList(),
-          const SizedBox(height: 10),
-          const Divider(),
-          const Text(
-              "📍 Flazzor Interiors, Udaipur | 20+ Years Experience",
-              style: TextStyle(fontSize: 9, color: Colors.grey),
-              textAlign: TextAlign.center),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _exportAndShareEdgeJpg() async {
-    if (_matchResults.isEmpty) return;
-
+    setState(() => _isMatching = true);
     try {
-      final Uint8List imageBytes = await _screenshotController.captureFromWidget(
-        Material(child: _buildEdgeReportCardWidget()),
-        delay: const Duration(milliseconds: 100),
-      );
+      final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/match'));
+      request.fields['brands'] = _selectedBrands.join(',');
+      request.fields['type'] = _selectedType;
+      request.fields['crop_x'] = '0.5';
+      request.fields['crop_y'] = '0.5';
+      request.files.add(http.MultipartFile.fromBytes(
+        'image',
+        _imageBytes!,
+        filename: 'query.jpg',
+      ));
 
-      if (kIsWeb) {
-        await Share.shareXFiles(
-          [
-            XFile.fromData(imageBytes,
-                name: 'woodmat_edge_report.jpg', mimeType: 'image/jpeg')
-          ],
-          text: "Flazzor WoodMat Edge Banding Report",
-        );
-        return;
+      final streamed =
+          await request.send().timeout(const Duration(seconds: 30));
+      final body = await streamed.stream.bytesToString();
+      if (streamed.statusCode == 200) {
+        final data = jsonDecode(body);
+        final raw = List<dynamic>.from(data['matches'] ?? []);
+        if (mounted) {
+          setState(() {
+            _matches = raw.map((e) => Map<String, dynamic>.from(e)).toList();
+          });
+        }
       }
+    } catch (_) {}
+    if (mounted) setState(() => _isMatching = false);
+  }
 
-      final directory = await getTemporaryDirectory();
-      final imagePath =
-          await File('${directory.path}/woodmat_edge_report.jpg').create();
-      await imagePath.writeAsBytes(imageBytes);
-
-      if (mounted) {
-        await Share.shareXFiles([XFile(imagePath.path)],
-            text: "Flazzor WoodMat Edge Banding Report");
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text("Error exporting JPG: $e")));
-      }
-    }
+  Future<void> _exportReport() async {
+    final image = await _screenshotController.capture();
+    if (image == null || kIsWeb) return;
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/woodmat_edge_report.png');
+    await file.writeAsBytes(image);
+    await Share.shareXFiles([XFile(file.path)],
+        text: 'WoodMat Edge Banding Report');
   }
 
   @override
   Widget build(BuildContext context) {
-    bool allEdgeSelected = _edgeBrands.isNotEmpty &&
-        _edgeBrands.every((b) => _selectedEdgeBrandsMap[b] == true);
-    int selectedEdgeCount =
-        _selectedEdgeBrandsMap.values.where((v) => v).length;
-
     return Scaffold(
       appBar: AppBar(
-          backgroundColor: const Color(0xFF14233C),
-          title: const Text("WoodMat Edge Banding Matching")),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const GoogleAdMobBannerWidget(),
-            if (_isBrandsLoading) ...[
-              Container(
-                padding: const EdgeInsets.all(20),
-                alignment: Alignment.center,
-                child: Column(
-                  children: const [
-                    CircularProgressIndicator(color: Color(0xFF14233C)),
-                    SizedBox(height: 10),
-                    Text("Loading Colors & Brands, Please Wait...",
-                        style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.blueGrey)),
-                  ],
-                ),
-              ),
-            ] else ...[
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                    color: Colors.blue.shade50,
-                    border: Border.all(color: Colors.blue.shade200),
-                    borderRadius: BorderRadius.circular(6)),
-                child: Column(
-                  children: [
-                    const Text("Catalog Mode (Select Laminate to Test Edge):",
-                        style: TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 12)),
-                    const SizedBox(height: 6),
-                    DropdownButton<String>(
-                      isExpanded: true,
-                      hint: const Text("Select Laminate Brand"),
-                      value: _laminateBrands.contains(_selectedLaminateBrand)
-                          ? _selectedLaminateBrand
-                          : null,
-                      items: _laminateBrands
-                          .map((b) => DropdownMenuItem(
-                              value: b,
-                              child:
-                                  Text(b, style: const TextStyle(fontSize: 13))))
-                          .toList(),
-                      onChanged: (val) {
-                        if (val != null) {
+        backgroundColor: const Color(0xFF14233C),
+        title: const Text("WoodMat Edge Banding",
+            style: TextStyle(color: Colors.white, fontSize: 16)),
+        iconTheme: const IconThemeData(color: Colors.white),
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: Screenshot(
+              controller: _screenshotController,
+              child: ListView(
+                padding: const EdgeInsets.all(12),
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                          "Select Brands (${_selectedBrands.length} / ${_allBrands.length})",
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
+                      TextButton(
+                        onPressed: () {
                           setState(() {
-                            _selectedLaminateBrand = val;
-                            _laminateItems = [];
-                            _selectedFilename = null;
+                            if (_selectedBrands.length == _allBrands.length) {
+                              _selectedBrands.clear();
+                            } else {
+                              _selectedBrands = _allBrands.toSet();
+                            }
                           });
-                          _fetchLaminateList(val);
-                        }
-                      },
+                        },
+                        child: Text(_selectedBrands.length == _allBrands.length
+                            ? "Deselect All"
+                            : "Select All"),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text("Type: "),
+                      Radio<String>(
+                        value: 'solid',
+                        groupValue: _selectedType,
+                        onChanged: (v) =>
+                            setState(() => _selectedType = v ?? 'solid'),
+                      ),
+                      const Text("Solid"),
+                      Radio<String>(
+                        value: 'texture',
+                        groupValue: _selectedType,
+                        onChanged: (v) =>
+                            setState(() => _selectedType = v ?? 'texture'),
+                      ),
+                      const Text("Texture"),
+                    ],
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      ElevatedButton.icon(
+                        onPressed: () => _pickImage(ImageSource.gallery),
+                        icon: const Icon(Icons.photo_library),
+                        label: const Text("Gallery"),
+                      ),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.green.shade700,
+                            foregroundColor: Colors.white),
+                        onPressed: () => _pickImage(ImageSource.camera),
+                        icon: const Icon(Icons.camera_alt),
+                        label: const Text("Camera"),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  if (_imageBytes != null)
+                    Container(
+                      height: 200,
+                      color: Colors.black,
+                      child: Image.memory(_imageBytes!, fit: BoxFit.contain),
                     ),
-                    const SizedBox(height: 6),
-                    DropdownButton<String>(
-                      isExpanded: true,
-                      hint: const Text("Select Code / Name"),
-                      value: _laminateItems.any((item) =>
-                              item is Map &&
-                              item['filename']?.toString() ==
-                                  _selectedFilename)
-                          ? _selectedFilename
-                          : null,
-                      items: _laminateItems.map<DropdownMenuItem<String>>((item) {
-                        String fName = (item is Map && item['filename'] != null)
-                            ? item['filename'].toString()
-                            : '';
-                        String displayName = (item is Map && item['name'] != null)
-                            ? item['name'].toString()
-                            : fName;
-                        return DropdownMenuItem<String>(
-                          value: fName,
-                          child: Text(displayName,
-                              style: const TextStyle(fontSize: 13)),
-                        );
-                      }).toList(),
-                      onChanged: _selectedLaminateBrand == null
-                          ? null
-                          : _onCatalogItemSelected,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 6),
-              const GoogleAdMobBannerWidget(),
-              const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                      "Select Edge Brands ($selectedEdgeCount / ${_edgeBrands.length} Selected):",
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 12)),
-                  TextButton.icon(
-                    onPressed: () => _selectAllEdgeBrands(!allEdgeSelected),
-                    icon: Icon(
-                        allEdgeSelected ? Icons.deselect : Icons.select_all,
-                        size: 16),
-                    label: Text(allEdgeSelected ? "Deselect All" : "Select All",
-                        style: const TextStyle(fontSize: 12)),
-                  ),
-                ],
-              ),
-              Wrap(
-                spacing: 8.0,
-                children: _edgeBrands.map((brand) {
-                  return FilterChip(
-                    label: Text(brand, style: const TextStyle(fontSize: 11)),
-                    selected: _selectedEdgeBrandsMap[brand] ?? true,
-                    onSelected: (bool selected) {
-                      setState(() {
-                        _selectedEdgeBrandsMap[brand] = selected;
-                      });
-                    },
-                  );
-                }).toList(),
-              ),
-            ],
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-              decoration: BoxDecoration(
-                color: Colors.green.shade50,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.green.shade200),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Text("Type: ",
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                  Radio<String>(
-                    value: 'solid',
-                    groupValue: _selectedEdgeCategory,
-                    onChanged: (val) =>
-                        setState(() => _selectedEdgeCategory = val ?? 'solid'),
-                  ),
-                  const Text("Solid",
-                      style:
-                          TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                  const SizedBox(width: 12),
-                  Radio<String>(
-                    value: 'texture',
-                    groupValue: _selectedEdgeCategory,
-                    onChanged: (val) =>
-                        setState(() => _selectedEdgeCategory = val ?? 'texture'),
-                  ),
-                  const Text("Texture",
-                      style:
-                          TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                ElevatedButton.icon(
-                    onPressed: () => _pickImage(ImageSource.gallery),
-                    icon: const Icon(Icons.image),
-                    label: const Text("Gallery")),
-                ElevatedButton.icon(
-                    onPressed: () => _pickImage(ImageSource.camera),
-                    icon: const Icon(Icons.camera_alt),
-                    label: const Text("Camera"),
+                  const SizedBox(height: 10),
+                  ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.green.shade700,
-                        foregroundColor: Colors.white)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (_imageBytes != null) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-                decoration: BoxDecoration(
-                  color: Colors.amber.shade50,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: Colors.amber.shade300),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    ChoiceChip(
-                      label: const Text("🔍 Zoom & Pan Mode",
-                          style: TextStyle(fontSize: 11)),
-                      selected: !_isCrosshairMode,
-                      onSelected: (val) =>
-                          setState(() => _isCrosshairMode = false),
-                      selectedColor: Colors.amber.shade300,
+                      backgroundColor: Colors.green.shade700,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                    const SizedBox(width: 10),
-                    ChoiceChip(
-                      label: const Text("🎯 Place Crosshair Mode",
-                          style: TextStyle(fontSize: 11)),
-                      selected: _isCrosshairMode,
-                      onSelected: (val) =>
-                          setState(() => _isCrosshairMode = true),
-                      selectedColor: Colors.amber.shade300,
-                    ),
-                  ],
-                ),
+                    onPressed:
+                        (_imageBytes == null || _isMatching) ? null : _runMatch,
+                    child: _isMatching
+                        ? const CircularProgressIndicator(color: Colors.white)
+                        : const Text("MATCH START",
+                            style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                  const SizedBox(height: 12),
+                  ..._matches.asMap().entries.map((entry) {
+                    final idx = entry.key + 1;
+                    final m = entry.value;
+                    final String brand = (m['brand'] ?? '').toString();
+                    final String category =
+                        (m['category'] ?? _selectedType).toString();
+                    final String filename = (m['filename'] ?? '').toString();
+                    final String name = (m['name'] ?? filename).toString();
+                    final double score =
+                        ((m['score'] ?? 0) as num).toDouble() * 100.0;
+                    final String imgUrl = buildEncodedAssetUrl(
+                      folder: 'edge',
+                      brand: brand,
+                      category: category,
+                      filename: filename,
+                    );
+                    return Card(
+                      child: ListTile(
+                        leading: Image.network(
+                          imgUrl,
+                          width: 52,
+                          height: 52,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) =>
+                              const Icon(Icons.broken_image, size: 40),
+                        ),
+                        title: Text("Rank $idx - $brand",
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text("Code: $name | Type: $category"),
+                        trailing: Text("${score.toStringAsFixed(1)}%",
+                            style: const TextStyle(
+                                color: Colors.green,
+                                fontWeight: FontWeight.bold)),
+                      ),
+                    );
+                  }),
+                ],
               ),
-              const SizedBox(height: 6),
-              Container(
-                height: 320,
+            ),
+          ),
+          if (_matches.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: SizedBox(
                 width: double.infinity,
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.blue, width: 2),
-                  color: Colors.black,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: ClipRect(
-                  child: InteractiveViewer(
-                    panEnabled: !_isCrosshairMode,
-                    scaleEnabled: true,
-                    minScale: 1.0,
-                    maxScale: 5.0,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        return GestureDetector(
-                          onPanStart: _isCrosshairMode
-                              ? (d) {
-                                  setState(() {
-                                    _cropX = (d.localPosition.dx /
-                                            constraints.maxWidth)
-                                        .clamp(0.0, 1.0);
-                                    _cropY = (d.localPosition.dy /
-                                            constraints.maxHeight)
-                                        .clamp(0.0, 1.0);
-                                  });
-                                }
-                              : null,
-                          onPanUpdate: _isCrosshairMode
-                              ? (d) {
-                                  setState(() {
-                                    _cropX = (d.localPosition.dx /
-                                            constraints.maxWidth)
-                                        .clamp(0.0, 1.0);
-                                    _cropY = (d.localPosition.dy /
-                                            constraints.maxHeight)
-                                        .clamp(0.0, 1.0);
-                                  });
-                                }
-                              : null,
-                          onTapDown: (d) {
-                            setState(() {
-                              _cropX = (d.localPosition.dx /
-                                      constraints.maxWidth)
-                                  .clamp(0.0, 1.0);
-                              _cropY = (d.localPosition.dy /
-                                      constraints.maxHeight)
-                                  .clamp(0.0, 1.0);
-                            });
-                          },
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              Image.memory(_imageBytes!, fit: BoxFit.contain),
-                              Positioned(
-                                left: (_cropX * constraints.maxWidth) - 20,
-                                top: (_cropY * constraints.maxHeight) - 20,
-                                child: Container(
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    border: Border.all(
-                                        color: Colors.yellow, width: 3),
-                                    color: Colors.yellow.withOpacity(0.3),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ),
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green.shade700,
+                      foregroundColor: Colors.white),
+                  onPressed: _exportReport,
+                  icon: const Icon(Icons.download),
+                  label: const Text("Export Report as JPG Image"),
                 ),
               ),
-              const SizedBox(height: 10),
-              ElevatedButton(
-                onPressed: _isLoading ? null : _matchEdge,
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.orange.shade800,
-                    foregroundColor: Colors.white),
-                child: _isLoading
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text("MATCH START",
-                        style: TextStyle(fontWeight: FontWeight.bold)),
-              ),
-            ],
-            const SizedBox(height: 15),
-            const GoogleAdMobBannerWidget(),
-            const SizedBox(height: 10),
-            ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _matchResults.length,
-              itemBuilder: (context, index) {
-                var item = _matchResults[index];
-                double score = ((item is Map ? item['score'] : 0) ?? 0) * 100;
-                String brand = (item is Map ? item['brand'] : '') ?? '';
-                String category =
-                    (item is Map ? item['category'] : _selectedEdgeCategory) ??
-                        _selectedEdgeCategory;
-                String filename = (item is Map ? item['filename'] : '') ?? '';
-                String itemName = (item is Map ? item['name'] : '') ?? '';
-                String edgeThumbUrl = buildEncodedAssetUrl(
-                  folder: 'edge',
-                  brand: brand,
-                  category: category.toString(),
-                  filename: filename,
-                );
-                return Card(
-                  child: ListTile(
-                    leading: Image.network(
-                      edgeThumbUrl,
-                      width: 45,
-                      height: 45,
-                      fit: BoxFit.cover,
-                      errorBuilder: (c, e, s) =>
-                          const Icon(Icons.broken_image, color: Colors.grey),
-                    ),
-                    title: Text("Rank ${index + 1} - $brand",
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 13)),
-                    subtitle: Text("Code: $itemName | Type: $category"),
-                    trailing: Text("${score.toStringAsFixed(1)}%",
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold, color: Colors.green)),
-                  ),
-                );
-              },
             ),
-            if (_matchResults.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              ElevatedButton.icon(
-                onPressed: _exportAndShareEdgeJpg,
-                icon: const Icon(Icons.download, size: 18),
-                label: const Text("Export Report as JPG Image",
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green.shade700,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-              ),
-            ],
-            const SizedBox(height: 15),
-            const GoogleAdMobBannerWidget(),
-          ],
-        ),
+          if (_isLoading) const LinearProgressIndicator(),
+          const GoogleAdMobBannerWidget(),
+        ],
       ),
     );
   }
 }
-```[cite: 3]
-
-इसे `lib/main.dart` में पेस्ट करके `flutter clean` और `flutter pub get` (अगर ज़रूरत हो) के बाद बिल्ड करके देख लें।
